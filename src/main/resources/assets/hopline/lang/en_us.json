@@ -59,6 +59,7 @@
   "hopline.join.other": "Trying other addresses…",
   "hopline.join.failed": "Could not reach %s.",
   "hopline.join.failed_hint": "The host must be in the world. Ask them for a fresh invite if it still fails.",
+  "hopline.join.premium_only": "This world only lets in players with an official (premium) Minecraft account. Ask the host to turn on \"Non-premium friends\" in Invite friends.",
   "hopline.ping.self": "Your ping (%s): %s",
   "hopline.ping.other": "%s: %s",
   "hopline.ping.host": "%s: host (0 ms, playing on their own PC)",

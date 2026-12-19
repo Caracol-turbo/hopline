@@ -34,6 +34,15 @@ object HoplineClient {
 
     private var updateCheckStarted = false
 
+    /**
+     * True from the moment HoplineJoinScreen hands a `hop1:` join to vanilla until the world
+     * loads or a disconnect screen appears. Lets the handshake mixin tell a Hopline join apart
+     * from any other server, so a refused non-premium guest gets Hopline's explanation.
+     */
+    @JvmStatic
+    @Volatile
+    var lastJoinWasInvite: Boolean = false
+
     @JvmStatic
     fun init() {
         InviteSchemes.register(HopScheme)
@@ -49,7 +58,9 @@ object HoplineClient {
             }
         }
         ModConflicts.tick(mc)
-        ActiveTunnel.tick(mc.level != null)
+        val inWorld = mc.level != null
+        if (inWorld) lastJoinWasInvite = false
+        ActiveTunnel.tick(inWorld)
         // Stop sharing when the shared world is closed.
         val session = HoplineHost.current()
         if (session != null && mc.singleplayerServer !== session.server) {

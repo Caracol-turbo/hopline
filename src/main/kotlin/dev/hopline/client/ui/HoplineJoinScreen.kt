@@ -1,6 +1,7 @@
 package dev.hopline.client.ui
 
 import dev.hopline.Hopline
+import dev.hopline.client.HoplineClient
 import dev.hopline.compat.connectToServer
 import dev.hopline.compat.otherServerData
 import dev.hopline.compat.serverAddress
@@ -81,6 +82,7 @@ internal class HoplineJoinScreen(
                     return@execute
                 }
                 route.p2p?.let { ActiveTunnel.set(it) }
+                HoplineClient.lastJoinWasInvite = true
                 connectToServer(
                     parent ?: TitleScreen(),
                     mc,

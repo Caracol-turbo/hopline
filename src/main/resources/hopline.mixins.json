@@ -19,6 +19,7 @@
     "EditBoxMixin",
     "EditServerScreenMixin",
     "HoplineDisconnectedScreenAccessor",
+    "HoplineHandshakeMixin",
     "IntegratedServerMixin",
     "JoinMultiplayerScreenMixin",
     "PauseScreenMixin",

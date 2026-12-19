@@ -59,6 +59,7 @@
   "hopline.join.other": "Probando otras direcciones…",
   "hopline.join.failed": "No se pudo llegar a %s.",
   "hopline.join.failed_hint": "El anfitrión tiene que estar en el mundo. Si sigue fallando, pídele una invitación nueva.",
+  "hopline.join.premium_only": "Este mundo solo deja entrar a jugadores con cuenta oficial (premium) de Minecraft. Pide al anfitrión que active \"Amigos no premium\" en Invitar amigos.",
   "hopline.ping.self": "Tu ping (%s): %s",
   "hopline.ping.other": "%s: %s",
   "hopline.ping.host": "%s: anfitrión (0 ms, juega en su propio PC)",
