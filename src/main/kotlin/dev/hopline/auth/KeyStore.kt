@@ -85,6 +85,47 @@ internal class KeyStore(private val file: Path) {
             return KeyStore(file)
         }
 
+        /**
+         * Copies every saved password file that PermaLAN 1.2.x kept in
+         * `<gameDir>/permalan/keys/` (each `*.json` file) into `<gameDir>/hopline/keys/`,
+         * skipping files that are already there: the originals stay and nothing is overwritten.
+         * Returns how many files were copied. Call it once per launch.
+         */
+        fun migrateLegacy(gameDir: Path): Int {
+            val legacyDir = gameDir.resolve("permalan").resolve("keys")
+            val targetDir = gameDir.resolve("hopline").resolve("keys")
+            if (!Files.isDirectory(legacyDir)) return 0
+            var copied = 0
+            synchronized(LOCK) {
+                val entries = try {
+                    Files.newDirectoryStream(legacyDir, "*.json").use { it.toList() }
+                } catch (t: Throwable) {
+                    Hopline.LOG.warn("Failed to read legacy auth key store: {}", t.message)
+                    return 0
+                }
+                for (legacy in entries) {
+                    val name = legacy.fileName?.toString() ?: continue
+                    if (!isPlainFileName(name) || !Files.isRegularFile(legacy)) continue
+                    val target = targetDir.resolve(name)
+                    try {
+                        if (Files.exists(target)) continue
+                        writeAtomic(target, Files.readAllBytes(legacy))
+                        copied++
+                    } catch (t: Throwable) {
+                        Hopline.LOG.warn("Failed to migrate auth key store file {}: {}", name, t.message)
+                    }
+                }
+            }
+            if (copied > 0) {
+                Hopline.LOG.info("Hopline: migrated {} saved password file(s) from PermaLAN 1.2", copied)
+            }
+            return copied
+        }
+
+        private fun isPlainFileName(name: String): Boolean =
+            name.isNotEmpty() && name != "." && name != ".." &&
+                name.indexOf('/') < 0 && name.indexOf('\\') < 0
+
         private fun writeAtomic(file: Path, bytes: ByteArray) {
             val target = file.toAbsolutePath()
             Files.createDirectories(target.parent)

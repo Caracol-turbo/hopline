@@ -5,6 +5,7 @@ import dev.hopline.HoplineHooks
 import dev.hopline.client.ui.InviteScreen
 import dev.hopline.compat.chatMessage
 import dev.hopline.compat.currentScreen
+import dev.hopline.auth.KeyStore
 import dev.hopline.compat.publishLan
 import dev.hopline.compat.show
 import dev.hopline.host.HoplineHost
@@ -33,6 +34,7 @@ object HoplineClient {
     fun ownsPlayers(): Boolean = ownsPlayers && HoplinePlayers.current() != null
 
     private var updateCheckStarted = false
+    private var legacyKeyMigrationStarted = false
 
     /**
      * True from the moment HoplineJoinScreen hands a `hop1:` join to vanilla until the world
@@ -56,6 +58,19 @@ object HoplineClient {
             UpdateChecker.startOnce(mc.gameDirectory.toPath().resolve("hopline/update-check.json")) { id ->
                 installedVersion(id)
             }
+        }
+        if (!legacyKeyMigrationStarted) {
+            legacyKeyMigrationStarted = true
+            val gameDir = mc.gameDirectory.toPath()
+            val thread = Thread({
+                try {
+                    KeyStore.migrateLegacy(gameDir)
+                } catch (t: Throwable) {
+                    Hopline.LOG.warn("Hopline: could not migrate saved passwords: {}", t.message)
+                }
+            }, "Hopline legacy password migration")
+            thread.isDaemon = true
+            thread.start()
         }
         ModConflicts.tick(mc)
         val inWorld = mc.level != null
