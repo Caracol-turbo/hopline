@@ -26,6 +26,7 @@ object HoplineClient {
 
     @JvmStatic
     fun tick(mc: Minecraft) {
+        ModConflicts.tick(mc)
         ActiveTunnel.tick(mc.level != null)
         // Stop sharing when the shared world is closed.
         val session = HoplineHost.current()

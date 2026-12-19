@@ -38,5 +38,7 @@
   "hopline.ping.host": "%s: anfitrión (0 ms, juega en su propio PC)",
   "hopline.ping.no_reply": "sin respuesta en 5 s",
   "hopline.ping.not_found": "No hay ningún jugador conectado llamado %s.",
-  "hopline.ping.all_header": "Ping de los %s jugadores conectados:"
+  "hopline.ping.all_header": "Ping de los %s jugadores conectados:",
+  "hopline.conflicts.lan.title": "Otro mod también abre tu mundo",
+  "hopline.conflicts.lan.body": "%s también abre mundos a otros jugadores. Hopline ya lo hace y los dos pueden cambiar los mismos ajustes: mejor quítalo."
 }
