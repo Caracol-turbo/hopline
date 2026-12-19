@@ -15,6 +15,7 @@ import dev.hopline.players.HoplinePlayers
 import dev.hopline.players.IdentityRegistry
 import dev.hopline.players.LocalPlayerDataStore
 import dev.hopline.players.PlayerWorld
+import dev.hopline.update.UpdateChecker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
@@ -31,13 +32,22 @@ object HoplineClient {
     @JvmStatic
     fun ownsPlayers(): Boolean = ownsPlayers && HoplinePlayers.current() != null
 
+    private var updateCheckStarted = false
+
     @JvmStatic
     fun init() {
         InviteSchemes.register(HopScheme)
+        UpdateChecker.register("hopline", "Hopline", "Gnevoo/hopline", "hopline")
     }
 
     @JvmStatic
     fun tick(mc: Minecraft) {
+        if (!updateCheckStarted) {
+            updateCheckStarted = true
+            UpdateChecker.startOnce(mc.gameDirectory.toPath().resolve("hopline/update-check.json")) { id ->
+                installedVersion(id)
+            }
+        }
         ModConflicts.tick(mc)
         ActiveTunnel.tick(mc.level != null)
         // Stop sharing when the shared world is closed.
@@ -146,4 +156,17 @@ object HoplineClient {
 
     private fun levelIdOf(server: IntegratedServer): String? =
         (server as? HoplineServerAccessor)?.`hopline$getStorageSource`()?.levelId
+
+    /** Reads "modid@version" entries from [Hopline.modListProvider], splitting at the last '@'. */
+    private fun installedVersion(modId: String): String? {
+        return try {
+            for (entry in Hopline.modListProvider()) {
+                val at = entry.lastIndexOf('@')
+                if (at > 0 && entry.substring(0, at) == modId) return entry.substring(at + 1)
+            }
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
 }
