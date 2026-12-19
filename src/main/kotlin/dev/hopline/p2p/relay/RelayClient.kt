@@ -91,7 +91,11 @@ internal class RelayClient(
         return sendFrame(frame)
     }
 
+    /** Frames queued on the WebSocket and not yet written (see [send]). */
+    fun queuedSends(): Int = queued.get()
+
     override fun close() {
+
         synchronized(lock) {
             state = State.CLOSED
             generation++

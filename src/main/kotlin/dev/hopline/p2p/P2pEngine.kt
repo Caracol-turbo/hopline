@@ -2,12 +2,14 @@ package dev.hopline.p2p
 
 import dev.hopline.Hopline
 import dev.hopline.compat.WireCompat
+import dev.hopline.p2p.relay.RelayMap
 import java.io.IOException
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.StandardProtocolFamily
+import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import java.nio.channels.SelectionKey
@@ -129,14 +131,38 @@ internal class P2pEngine {
     @Volatile
     var relayOnly: Boolean = false
 
-    fun attachRelay(sender: (peerId: ByteArray, bytes: ByteArray) -> Boolean) {
+    /**
+     * Attaches the relay connection: [relayUrl] picks the pacing ([RelayMap.pacingFor]) and
+     * [backlog] reports how many frames the relay client still has queued.
+     */
+    fun attachRelay(
+        sender: (peerId: ByteArray, bytes: ByteArray) -> Boolean,
+        relayUrl: String? = null,
+        backlog: () -> Int = { 0 },
+    ) {
         relaySender = sender
+        relayPacing = RelayMap.pacingFor(relayUrl)
+        relayBacklog = backlog
+        relayRate = RelayRateControl({ System.currentTimeMillis() }, relayPacing.minFactor)
+        val label = relayUrl
+            ?.takeIf { url -> runCatching { URI(url.trim()).host }.getOrNull() != null }
+            ?.let { RelayMap.regionOf(it) }
+            ?: "unknown"
+        Hopline.LOG.info("Relay pacing: {} KB/s on {}", relayPacing.bytesPerSec / 1024, label)
     }
+
+    /** Pacing for the attached relay (fast start on our relays, n0-tuned on n0's). */
+    @Volatile
+    private var relayPacing = RelayMap.N0_PACING
+
+    /** Frames queued in the relay client, or 0 when none is attached. */
+    private var relayBacklog: () -> Int = { 0 }
 
     /** Factor applied to relay pacing while the relay reports rate limiting (see [RelayRateControl]). */
     @Volatile
     private var relayRateFactor = 1.0
-    private val relayRate = RelayRateControl { System.currentTimeMillis() }
+    @Volatile
+    private var relayRate = RelayRateControl({ System.currentTimeMillis() }, RelayMap.N0_PACING.minFactor)
     private val relayLimited = AtomicBoolean(false)
 
     /** Hard-cap drops of bulk relay datagrams, for the once-per-10-s warning. */
@@ -150,7 +176,7 @@ internal class P2pEngine {
         relayRateFactor = relayRate.factor()
         if (relayLimited.getAndSet(limited) != limited) {
             if (limited) {
-                val kbPerSec = (RELAY_RATE_BYTES_PER_SEC * relayRateFactor / 1024.0).toInt()
+                val kbPerSec = (relayPacing.bytesPerSec * relayRateFactor / 1024.0).toInt()
                 Hopline.LOG.info("Relay rate limited: slowing session traffic to {} KB/s", kbPerSec)
             } else {
                 Hopline.LOG.info("Relay no longer rate limited")
@@ -745,15 +771,17 @@ internal class P2pEngine {
     }
 
     private fun tickStreams(session: SessionState, nowMs: Long) {
-        // A smaller send window over the relay keeps KCP from queueing far more than it can carry.
-        val sendWindow = if (isRelay(session.peerAddress)) RELAY_SEND_WINDOW else DEFAULT_SEND_WINDOW
+        // The pacing's send window over the relay keeps KCP from queueing far more than it can carry.
+        val onRelay = isRelay(session.peerAddress)
+        val sendWindow = if (onRelay) relayPacing.sendWindow else DEFAULT_SEND_WINDOW
         for (stream in session.streams.values) {
-            if (stream.sendWindow != sendWindow) {
+            if (stream.sendWindow != sendWindow || stream.relayPath != onRelay) {
                 stream.kcp.wndsize(sendWindow, DEFAULT_SEND_WINDOW)
                 // Over the relay a long backlog must not kill the stream: allow more retransmits.
-                stream.kcp.deadLink = if (sendWindow == RELAY_SEND_WINDOW) RELAY_DEAD_LINK else Kcp.IKCP_DEADLINK
+                stream.kcp.deadLink = if (onRelay) RELAY_DEAD_LINK else Kcp.IKCP_DEADLINK
                 stream.sendWindow = sendWindow
-                stream.inboundLimit = if (sendWindow == RELAY_SEND_WINDOW) RELAY_INBOUND_BYTES else Long.MAX_VALUE
+                stream.relayPath = onRelay
+                stream.inboundLimit = if (onRelay) relayPacing.inboundBytes else Long.MAX_VALUE
             }
         }
         val streamIter = session.streams.entries.iterator()
@@ -769,7 +797,7 @@ internal class P2pEngine {
             }
 
             var newlyQueued = false
-            val maxWaitSnd = if (stream.sendWindow == RELAY_SEND_WINDOW) RELAY_SEND_WINDOW else MAX_KCP_WAIT_SND
+            val maxWaitSnd = if (stream.relayPath) stream.sendWindow else MAX_KCP_WAIT_SND
             // While the relay bulk queue is backed up, leave the game's data in the TCP reader:
             // its hold limit then slows Minecraft instead of KCP datagrams being dropped.
             val relayBackpressure = session.backpressure.active
@@ -1020,8 +1048,9 @@ internal class P2pEngine {
     }
 
     /**
-     * Sends queued relay packets as the token bucket ([RELAY_RATE_BYTES_PER_SEC] times
-     * [relayRateFactor]) allows.
+     * Sends queued relay packets as the token bucket (the attached pacing's bytesPerSec times
+     * [relayRateFactor]) allows. When the relay client still has [RELAY_CLIENT_BACKLOG_HIGH]
+     * frames queued, backs off ([RelayRateControl.onCongested]) and sends nothing.
      */
     private fun flushRelay(session: SessionState, nowNs: Long) {
         relayRate.tick()
@@ -1030,10 +1059,16 @@ internal class P2pEngine {
         if (session.relayQueue.isEmpty() && session.relayPriority.isEmpty()) return
         val elapsed = (nowNs - session.relayTokensAtNs).coerceAtLeast(0L)
         session.relayTokensAtNs = nowNs
-        val ratePerSec = RELAY_RATE_BYTES_PER_SEC * rateFactor
-        val burst = maxOf(RELAY_BURST_MIN_BYTES.toDouble(), RELAY_BURST_BYTES * rateFactor)
+        val ratePerSec = relayPacing.bytesPerSec * rateFactor
+        val burst = maxOf(RELAY_BURST_MIN_BYTES.toDouble(), relayPacing.burstBytes * rateFactor)
         session.relayTokens = minOf(burst, session.relayTokens + elapsed * ratePerSec / 1e9)
-        while (true) {
+        val backlog = relayBacklog()
+        if (backlog >= RELAY_CLIENT_BACKLOG_HIGH) {
+            relayRate.onCongested()
+            return
+        }
+        var sent = 0
+        while (backlog + sent < RELAY_CLIENT_BACKLOG_HIGH) {
             val queue = if (session.relayPriority.isNotEmpty()) session.relayPriority else session.relayQueue
             val next = queue.firstOrNull() ?: break
             if (session.relayTokens < next.second.size) break
@@ -1045,6 +1080,7 @@ internal class P2pEngine {
             session.relayTokens -= bytes.size
             val peer = relayPeerByAddr[target] ?: continue
             if (relaySender?.invoke(peer, bytes) == true) session.bytesOut += bytes.size
+            sent++
         }
     }
 
@@ -1170,7 +1206,7 @@ internal class P2pEngine {
         var relayQueueBytes: Int = 0
         /** Hysteresis over the bulk queue: while active, game data waits in the TCP reader. */
         val backpressure = RelayBackpressure(RELAY_QUEUE_HIGH_WATER_BYTES, RELAY_QUEUE_LOW_WATER_BYTES)
-        var relayTokens: Double = RELAY_BURST_BYTES.toDouble()
+        var relayTokens: Double = 24 * 1024.0
         var relayTokensAtNs: Long = System.nanoTime()
         var nextProbeCounter: Long = 1L
 
@@ -1216,6 +1252,9 @@ internal class P2pEngine {
         @Volatile var inboundLimit: Long = Long.MAX_VALUE
         /** The KCP send window in use (smaller while the session runs over the relay). */
         var sendWindow: Int = DEFAULT_SEND_WINDOW
+
+        /** Whether the stream currently runs over the relay (see [sendWindow]). */
+        var relayPath: Boolean = false
 
         @Volatile
         var socket: Socket? = null
@@ -1271,20 +1310,16 @@ internal class P2pEngine {
         private const val DIRECT_KEEPALIVE_WITH_RELAY_MS = 2_000L
         private const val DIRECT_SILENCE_MS = 6_500L
         /** Measured on n0's public relay: it signals RateLimited from ~128 KB/s and throttles above. */
-        private const val RELAY_RATE_BYTES_PER_SEC = 100 * 1024
-        private const val RELAY_BURST_BYTES = 24 * 1024
         private const val RELAY_BURST_MIN_BYTES = 8 * 1024
         private const val RELAY_QUEUE_MAX = 512
-        // Over the relay (~100 KB/s) every buffered KB is ~10 ms of delay for whatever comes next:
-        // keep game data waiting in the reader, KCP and the pacer to ~0.4 s in all.
-        private const val RELAY_SEND_WINDOW = 16
+        /** Relay client queue depth (frames) at which the pacer yields: it backs off and sends nothing. */
+        private const val RELAY_CLIENT_BACKLOG_HIGH = 64
         /** Bulk relay queue hard cap; below [RELAY_QUEUE_LOW_WATER_BYTES] feeding resumes. */
         private const val RELAY_QUEUE_MAX_BYTES = 256 * 1024
         private const val RELAY_QUEUE_HIGH_WATER_BYTES = 192L * 1024
         private const val RELAY_QUEUE_LOW_WATER_BYTES = 64L * 1024
         private const val RELAY_DROP_WARN_INTERVAL_MS = 10_000L
         private const val RELAY_DEAD_LINK = 60
-        private const val RELAY_INBOUND_BYTES = 8L * 1024
         private const val RELAY_PRIORITY_MAX_SIZE = 320
         private const val DEFAULT_SEND_WINDOW = 256
         private const val DEAD_SESSION_TIMEOUT_MS = 45_000L

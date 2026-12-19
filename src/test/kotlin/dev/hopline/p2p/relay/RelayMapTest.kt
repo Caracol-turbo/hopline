@@ -174,6 +174,39 @@ class RelayMapTest {
     }
 
     @Test
+    fun `pacingFor gives n0 pacing to n0 relays and unknown ones, fast pacing to any other`() {
+        val previousRate = System.getProperty("hopline.relay.rateKBps")
+        System.clearProperty("hopline.relay.rateKBps")
+        try {
+            assertEquals(RelayMap.N0_PACING, RelayMap.pacingFor(null))
+            assertEquals(RelayMap.N0_PACING, RelayMap.pacingFor("https://euc1-1.relay.n0.iroh.link"))
+            assertEquals(RelayMap.N0_PACING, RelayMap.pacingFor("not a url"))
+            assertEquals(RelayMap.FAST_PACING, RelayMap.pacingFor(RelayMap.BUILTIN_RELAYS.last().url))
+            assertEquals(RelayMap.FAST_PACING, RelayMap.pacingFor("https://relay.example.com"))
+        } finally {
+            if (previousRate == null) System.clearProperty("hopline.relay.rateKBps") else System.setProperty("hopline.relay.rateKBps", previousRate)
+        }
+    }
+
+    @Test
+    fun `the rate override applies to any relay`() {
+        val previousRate = System.getProperty("hopline.relay.rateKBps")
+        System.setProperty("hopline.relay.rateKBps", "300")
+        try {
+            val pacing = RelayMap.pacingFor("https://euc1-1.relay.n0.iroh.link")
+            assertEquals(307_200, pacing.bytesPerSec)
+            assertEquals(38_400, pacing.burstBytes)
+            assertEquals(25, pacing.sendWindow)
+            assertEquals(12_800L, pacing.inboundBytes)
+            assertEquals(0.32, pacing.minFactor, 1e-9)
+            assertEquals(pacing, RelayMap.pacingFor("https://relay.example.com"), "applies to any relay")
+            assertEquals(pacing, RelayMap.pacingFor(null), "applies to an unknown relay too")
+        } finally {
+            if (previousRate == null) System.clearProperty("hopline.relay.rateKBps") else System.setProperty("hopline.relay.rateKBps", previousRate)
+        }
+    }
+
+    @Test
     fun `none answered uses the first relay`() {
         assertEquals("use1", RelayMap.choose(linkedMapOf("use1" to null, "euc1" to null), "Europe/Madrid"))
         assertEquals("use1", RelayMap.choose(linkedMapOf("euc1" to null, "use1" to 40L), "Europe/Madrid"))

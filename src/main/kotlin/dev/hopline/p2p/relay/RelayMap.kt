@@ -47,6 +47,7 @@ object RelayMap {
 
     private const val RELAYS_PROPERTY = "hopline.relays"
     private const val TOKEN_PROPERTY = "hopline.relay.token"
+    private const val RATE_PROPERTY = "hopline.relay.rateKBps"
     private const val PROBE_TIMEOUT_MILLIS = 3_000L
     private const val PROBE_ROUNDS = 3
     private const val TIE_MIN_MILLIS = 15.0
@@ -76,6 +77,38 @@ object RelayMap {
 
     private fun hostOf(relayUrl: String): String =
         runCatching { URI(relayUrl.trim()).host }.getOrNull() ?: relayUrl
+
+    /** Relay pacing: token-bucket rate and burst, KCP send window, inbound queue limit and lowest back-off factor. */
+    data class RelayPacing(
+        val bytesPerSec: Int,
+        val burstBytes: Int,
+        val sendWindow: Int,
+        val inboundBytes: Long,
+        val minFactor: Double,
+    )
+
+    /** Pacing for n0's public relays: tuned for their ~128 KB/s rate limit. */
+    val N0_PACING = RelayPacing(100 * 1024, 24 * 1024, 16, 8L * 1024, 0.75)
+
+    /** Pacing for our own relays (no rate limit): fast start, backing off on congestion. */
+    val FAST_PACING = RelayPacing(1536 * 1024, 192 * 1024, 128, 64L * 1024, 96.0 / 1536.0)
+
+    /** n0's public relays (and an unknown relay) get [N0_PACING]; any other relay [FAST_PACING]. */
+    fun pacingFor(relayUrl: String?): RelayPacing {
+        val kb = System.getProperty(RATE_PROPERTY)?.trim()?.toIntOrNull()
+        if (kb != null && kb > 0) {
+            val bytesPerSec = kb * 1024
+            return RelayPacing(
+                bytesPerSec = bytesPerSec,
+                burstBytes = maxOf(16 * 1024, bytesPerSec / 8),
+                sendWindow = (bytesPerSec / (12 * 1024)).coerceIn(16, 256),
+                inboundBytes = maxOf(8 * 1024, bytesPerSec / 24).toLong(),
+                minFactor = minOf(0.75, 96.0 * 1024 / bytesPerSec),
+            )
+        }
+        val host = relayUrl?.let { url -> runCatching { URI(url.trim()).host }.getOrNull() } ?: return N0_PACING
+        return if (host.lowercase().endsWith(".relay.n0.iroh.link")) N0_PACING else FAST_PACING
+    }
 
     /** A short region code for n0's relays ("euc1"), or the relay's host name for any other relay. */
     fun regionOf(relayUrl: String): String {

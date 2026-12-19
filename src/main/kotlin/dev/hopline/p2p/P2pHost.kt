@@ -221,7 +221,7 @@ class P2pHost(
                 restartRelayOnDenied(pubRaw, keyPair, candidates, home)
             },
         )
-        engine?.attachRelay { peer, bytes -> client.send(peer, bytes) }
+        engine?.attachRelay({ peer, bytes -> client.send(peer, bytes) }, home, { client.queuedSends() })
         relayClient = client
         P2pDiagnostics.relayProvider = { client.relayUrl to client.state.name.lowercase() }
         client.start()

@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class RelayRateControlTest {
 
     private var now = 0L
-    private val control = RelayRateControl { now }
+    private val control = RelayRateControl({ now })
 
     @Test
     fun `halves down to 0_75 and never below`() {
@@ -130,5 +130,59 @@ class RelayRateControlTest {
         now = 900L
         control.onLimited(false)
         assertEquals(900L, control.clearedAtMillis)
+    }
+
+    @Test
+    fun `congestion backs off by 0_7 at most once per 500 ms down to minFactor`() {
+        val congested = RelayRateControl({ now }, 0.1)
+        now = 10_000L
+        congested.onCongested()
+        assertEquals(0.7, congested.factor(), 1e-9)
+        assertEquals(0L, congested.limitedSinceMillis, "congestion does not set the rate-limited flag")
+
+        now = 10_499L
+        congested.onCongested()
+        assertEquals(0.7, congested.factor(), 1e-9, "a second call within 500 ms does nothing")
+
+        now = 10_500L
+        congested.onCongested()
+        assertEquals(0.49, congested.factor(), 1e-9)
+
+        var t = 10_500L
+        repeat(10) {
+            t += 600L
+            now = t
+            congested.onCongested()
+        }
+        assertEquals(0.1, congested.factor(), 1e-9, "repeated calls 600 ms apart reach and stay at minFactor")
+        t += 600L
+        now = t
+        congested.onCongested()
+        assertEquals(0.1, congested.factor(), 1e-9)
+    }
+
+    @Test
+    fun `recovers from congestion after the 2 s delay`() {
+        val congested = RelayRateControl({ now }, 0.1)
+        now = 1_000L
+        congested.onCongested()
+        assertEquals(0.7, congested.factor(), 1e-9)
+
+        now = 2_999L
+        congested.tick()
+        assertEquals(0.7, congested.factor(), 1e-9)
+        now = 3_000L
+        congested.tick()
+        assertEquals(0.7, congested.factor(), 1e-9, "at the 2 s mark nothing is credited yet")
+        now = 4_000L
+        congested.tick()
+        assertEquals(0.75, congested.factor(), 1e-9, "one second of recovery adds 0.05")
+
+        now = 19_000L
+        congested.tick()
+        assertEquals(1.0, congested.factor(), 1e-9, "recovers up to 1.0")
+        now = 29_000L
+        congested.tick()
+        assertEquals(1.0, congested.factor(), 1e-9, "and stays capped there")
     }
 }

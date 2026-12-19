@@ -217,7 +217,7 @@ class P2pClient(
             },
         )
         eng.relayOnly = relayOnly
-        eng.attachRelay { peer, bytes -> client.send(peer, bytes) }
+        eng.attachRelay({ peer, bytes -> client.send(peer, bytes) }, relayUrl, { client.queuedSends() })
         relayClient = client
         client.start()
         return RelayLink(client, identity.endpointId, hostRelayId, connected)
