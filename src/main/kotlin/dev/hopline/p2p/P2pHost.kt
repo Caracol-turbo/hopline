@@ -1,6 +1,7 @@
 package dev.hopline.p2p
 
 import dev.hopline.Hopline
+import dev.hopline.join.TunnelGuests
 import dev.hopline.transport.Transport
 import dev.hopline.transport.UpnpClient
 import dev.hopline.transport.UpnpMapping
@@ -156,6 +157,7 @@ class P2pHost(
 
         Hopline.LOG.info("P2P host listening on UDP port {} with {} candidate(s)", eng.localPort, candidates.size)
         P2pDiagnostics.listening = true
+        TunnelGuests.hosting = true
         val voicePort = VoiceChat.hostPort(lanPort)
         if (voicePort != null) voiceBridge = HostVoiceBridge(eng, voicePort)
         return P2pSignal.encodeOffer(pubRaw, candidates, relay?.relayUrl, relay?.let { relayIdentity?.endpointId }, voicePort)
@@ -298,6 +300,7 @@ class P2pHost(
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         P2pDiagnostics.listening = false
+        TunnelGuests.hosting = false
         val sub = ntfySubscriber
         ntfySubscriber = null
         P2pDiagnostics.ntfyStateProvider = null
