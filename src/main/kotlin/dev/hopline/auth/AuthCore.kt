@@ -1,5 +1,6 @@
 package dev.hopline.auth
 
+import dev.hopline.compat.WireCompat
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
@@ -23,12 +24,12 @@ object AuthCore {
     private const val SIG_LEN = 64
 
     @JvmStatic
-    fun deriveSeed(password: CharArray, cloudId: String, name: String): ByteArray =
-        deriveSeed(password, cloudId, name, ITERATIONS)
+    fun deriveSeed(password: CharArray, worldKey: String, name: String): ByteArray =
+        deriveSeed(password, worldKey, name, ITERATIONS)
 
-    internal fun deriveSeed(password: CharArray, cloudId: String, name: String, iterations: Int): ByteArray {
+    internal fun deriveSeed(password: CharArray, worldKey: String, name: String, iterations: Int): ByteArray {
         require(iterations > 0) { "iterations must be positive" }
-        val salt = ("permalan|" + cloudId + "|" + name.lowercase()).toByteArray(Charsets.UTF_8)
+        val salt = (WireCompat.AUTH_SALT_PREFIX + worldKey + "|" + name.lowercase()).toByteArray(Charsets.UTF_8)
         val spec = PBEKeySpec(password, salt, iterations, SEED_LEN * 8)
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
@@ -51,8 +52,8 @@ object AuthCore {
     }
 
     @JvmStatic
-    fun message(cloudId: String, name: String, nonce: ByteArray): ByteArray {
-        val prefix = ("permalan-login-v1|" + cloudId + "|" + name.lowercase() + "|").toByteArray(Charsets.UTF_8)
+    fun message(worldKey: String, name: String, nonce: ByteArray): ByteArray {
+        val prefix = (WireCompat.AUTH_LOGIN_PREFIX + worldKey + "|" + name.lowercase() + "|").toByteArray(Charsets.UTF_8)
         return prefix + nonce
     }
 

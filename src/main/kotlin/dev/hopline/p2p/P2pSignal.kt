@@ -80,9 +80,9 @@ object P2pSignal {
         null
     }
 
-    fun requestPrefix(cloudId: String): String = "worlds/$cloudId/p2p/"
+    fun requestPrefix(worldKey: String): String = "worlds/$worldKey/p2p/"
 
-    fun requestPath(cloudId: String, clientId: String): String = "worlds/$cloudId/p2p/$clientId.json"
+    fun requestPath(worldKey: String, clientId: String): String = "worlds/$worldKey/p2p/$clientId.json"
 
     fun encodeOffer(
         pubKeyRaw: ByteArray,
@@ -137,7 +137,7 @@ object P2pSignal {
 
     /**
      * Encrypts a join request for the cloud signaling file with the same AES-GCM key/scheme as ntfy
-     * (`NtfySignal.key(cloudId, hostPubB64)`), so the file no longer exposes candidate IP:ports.
+     * (`NtfySignal.key(worldKey, hostPubB64)`), so the file no longer exposes candidate IP:ports.
      */
     fun encodeCloudRequest(key: ByteArray, request: ClientRequest): ByteArray {
         val sealed = SignalCrypto.seal(key, encodeRequest(request))

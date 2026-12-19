@@ -1,5 +1,6 @@
 package dev.hopline.skins
 
+import dev.hopline.compat.WireCompat
 import net.minecraft.network.FriendlyByteBuf
 //? if >=1.20.5 {
 import net.minecraft.network.codec.StreamCodec
@@ -42,7 +43,7 @@ data class SkinPayload(
 
     companion object {
         @JvmField
-        val ID = dev.hopline.compat.resourceId("permalan", "skin")
+        val ID = dev.hopline.compat.resourceId(WireCompat.PAYLOAD_NAMESPACE, WireCompat.SKIN_PATH)
 
         @JvmStatic
         fun read(buf: FriendlyByteBuf) = SkinPayload(

@@ -7,6 +7,7 @@ import dev.hopline.auth.AuthAnswerPayload;
 import dev.hopline.auth.AuthChallengePayload;
 import dev.hopline.auth.AuthClient;
 import dev.hopline.auth.AuthHost;
+import dev.hopline.compat.WireCompat;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -22,7 +23,7 @@ final class HoplineFabricAuth {
     private HoplineFabricAuth() {}
 
     private record AuthTask(AuthChallengePayload challenge) implements ConfigurationTask {
-        static final ConfigurationTask.Type TYPE = new ConfigurationTask.Type("permalan:auth");
+        static final ConfigurationTask.Type TYPE = new ConfigurationTask.Type(WireCompat.AUTH_TASK_ID);
 
         @Override
         public void start(Consumer<Packet<?>> sender) {

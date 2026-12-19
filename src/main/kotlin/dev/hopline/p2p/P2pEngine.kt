@@ -1,6 +1,7 @@
 package dev.hopline.p2p
 
 import dev.hopline.Hopline
+import dev.hopline.compat.WireCompat
 import java.io.IOException
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -1194,7 +1195,7 @@ class P2pEngine {
         private const val PRE_HANDSHAKE_TIMEOUT_MS = 75_000L
         private const val HELLO_RETRY_MS = 50L
         private const val KEEPALIVE_INTERVAL_MS = 15_000L
-        private const val RELAY_HOST = "relay.permalan.invalid"
+        private const val RELAY_HOST = WireCompat.RELAY_PLACEHOLDER_HOST
         private const val RELAY_KIND = "relay"
         /** Hole punching retries while on the relay (iroh retries about every 60 s too). */
         private const val REPUNCH_INTERVAL_MS = 60_000L

@@ -25,11 +25,11 @@ object AuthClient {
     fun worldKey(): String? = worldKey
 
     fun onChallenge(c: AuthChallengePayload, send: (AuthAnswerPayload) -> Unit) {
-        worldKey = c.cloudId
+        worldKey = c.worldKey
         val mc = Minecraft.getInstance()
         val name = mc.user.name
         try {
-            val stored = KeyStore.forWorld(c.cloudId).get(name)
+            val stored = KeyStore.forWorld(c.worldKey).get(name)
             if (stored != null) {
                 worker.execute { answerWithSeed(name, stored, c, send) }
             } else {
@@ -45,9 +45,9 @@ object AuthClient {
                                 mc.show(checking)
                                 worker.execute {
                                     try {
-                                        val seed = AuthCore.deriveSeed(pw, c.cloudId, name)
+                                        val seed = AuthCore.deriveSeed(pw, c.worldKey, name)
                                         Arrays.fill(pw, '\u0000')
-                                        KeyStore.forWorld(c.cloudId).put(name, seed)
+                                        KeyStore.forWorld(c.worldKey).put(name, seed)
                                         answerWithSeed(name, seed, c, send)
                                     } catch (t: Throwable) {
                                         Arrays.fill(pw, '\u0000')
@@ -66,11 +66,11 @@ object AuthClient {
         }
     }
 
-    fun onDisconnectReason(key: String?, cloudId: String?) {
-        if (key != "hopline.auth.failed" || cloudId == null) return
+    fun onDisconnectReason(key: String?, worldKey: String?) {
+        if (key != "hopline.auth.failed" || worldKey == null) return
         try {
             val name = Minecraft.getInstance().user.name
-            KeyStore.forWorld(cloudId).remove(name)
+            KeyStore.forWorld(worldKey).remove(name)
         } catch (t: Throwable) {
             Hopline.LOG.warn("Failed to forget stored password: {}", t.message)
         }
@@ -83,7 +83,7 @@ object AuthClient {
         send: (AuthAnswerPayload) -> Unit,
     ) {
         try {
-            val msg = AuthCore.message(c.cloudId, name, c.nonce)
+            val msg = AuthCore.message(c.worldKey, name, c.nonce)
             val sig = AuthCore.sign(seed, msg)
             val pub = if (c.hasPub) null else AuthCore.publicKey(seed)
             send(AuthAnswerPayload(pub, sig, false))

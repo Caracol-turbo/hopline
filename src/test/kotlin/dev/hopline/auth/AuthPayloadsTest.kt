@@ -14,7 +14,7 @@ class AuthPayloadsTest {
     fun `challenge payload round trips`() {
         for (hasPub in listOf(true, false)) {
             val original = AuthChallengePayload(
-                cloudId = "cloud-123",
+                worldKey = "cloud-123",
                 worldName = "Mi mundo",
                 nonce = ByteArray(32) { (it + 1).toByte() },
                 hasPub = hasPub,

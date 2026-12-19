@@ -2,6 +2,7 @@ package dev.hopline.p2p
 
 import com.google.gson.JsonParser
 import dev.hopline.Hopline
+import dev.hopline.compat.WireCompat
 import dev.hopline.util.Hashing
 import dev.hopline.util.toHex
 import java.io.IOException
@@ -40,13 +41,13 @@ object NtfySignal {
 
     fun enabled(): Boolean = ntfyBase().isNotEmpty()
 
-    fun topic(cloudId: String, hostPubB64: String): String {
-        val input = "permalan-ntfy-topic-v1|$cloudId|$hostPubB64".toByteArray(Charsets.UTF_8)
+    fun topic(worldKey: String, hostPubB64: String): String {
+        val input = "${WireCompat.NTFY_TOPIC_PREFIX}$worldKey|$hostPubB64".toByteArray(Charsets.UTF_8)
         return "pl" + Hashing.sha256(input).toHex().substring(0, 40)
     }
 
-    fun key(cloudId: String, hostPubB64: String): ByteArray =
-        Hashing.sha256("permalan-ntfy-key-v1|$cloudId|$hostPubB64".toByteArray(Charsets.UTF_8))
+    fun key(worldKey: String, hostPubB64: String): ByteArray =
+        Hashing.sha256("${WireCompat.NTFY_KEY_PREFIX}$worldKey|$hostPubB64".toByteArray(Charsets.UTF_8))
 
     fun seal(key: ByteArray, plain: ByteArray): String = SignalCrypto.seal(key, plain)
 

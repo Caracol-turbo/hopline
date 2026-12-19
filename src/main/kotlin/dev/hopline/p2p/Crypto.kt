@@ -1,5 +1,6 @@
 package dev.hopline.p2p
 
+import dev.hopline.compat.WireCompat
 import java.math.BigInteger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -56,7 +57,7 @@ object Crypto {
     const val PROBE_MAC_SIZE = 16
     const val REPLAY_WINDOW_SIZE = 1024
 
-    val HANDSHAKE_SALT: ByteArray = "permalan-p2p-v1".toByteArray(Charsets.UTF_8)
+    val HANDSHAKE_SALT: ByteArray = WireCompat.P2P_HANDSHAKE_SALT.toByteArray(Charsets.UTF_8)
     internal val WELCOME_ACK_PLAINTEXT: ByteArray = "ok".toByteArray(Charsets.UTF_8)
 
     fun generateX25519KeyPair(): KeyPair =

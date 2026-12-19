@@ -1,5 +1,6 @@
 package dev.hopline.auth
 
+import dev.hopline.compat.WireCompat
 import net.minecraft.network.FriendlyByteBuf
 //? if >=1.20.5 {
 import net.minecraft.network.codec.StreamCodec
@@ -7,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 //?}
 
 data class AuthChallengePayload(
-    val cloudId: String,
+    val worldKey: String,
     val worldName: String,
     val nonce: ByteArray,
     val hasPub: Boolean,
@@ -21,14 +22,14 @@ data class AuthChallengePayload(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AuthChallengePayload) return false
-        return cloudId == other.cloudId &&
+        return worldKey == other.worldKey &&
             worldName == other.worldName &&
             nonce.contentEquals(other.nonce) &&
             hasPub == other.hasPub
     }
 
     override fun hashCode(): Int {
-        var result = cloudId.hashCode()
+        var result = worldKey.hashCode()
         result = 31 * result + worldName.hashCode()
         result = 31 * result + nonce.contentHashCode()
         result = 31 * result + hasPub.hashCode()
@@ -37,11 +38,11 @@ data class AuthChallengePayload(
 
     companion object {
         @JvmField
-        val ID = dev.hopline.compat.resourceId("permalan", "auth_challenge")
+        val ID = dev.hopline.compat.resourceId(WireCompat.PAYLOAD_NAMESPACE, WireCompat.AUTH_CHALLENGE_PATH)
 
         @JvmStatic
         fun write(buf: FriendlyByteBuf, payload: AuthChallengePayload) {
-            buf.writeUtf(payload.cloudId)
+            buf.writeUtf(payload.worldKey)
             buf.writeUtf(payload.worldName)
             buf.writeByteArray(payload.nonce)
             buf.writeBoolean(payload.hasPub)
@@ -49,7 +50,7 @@ data class AuthChallengePayload(
 
         @JvmStatic
         fun read(buf: FriendlyByteBuf) = AuthChallengePayload(
-            cloudId = buf.readUtf(),
+            worldKey = buf.readUtf(),
             worldName = buf.readUtf(),
             nonce = buf.readByteArray(32),
             hasPub = buf.readBoolean(),
@@ -93,7 +94,7 @@ data class AuthAnswerPayload(
 
     companion object {
         @JvmField
-        val ID = dev.hopline.compat.resourceId("permalan", "auth_answer")
+        val ID = dev.hopline.compat.resourceId(WireCompat.PAYLOAD_NAMESPACE, WireCompat.AUTH_ANSWER_PATH)
 
         @JvmStatic
         fun write(buf: FriendlyByteBuf, payload: AuthAnswerPayload) {
