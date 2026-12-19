@@ -108,3 +108,21 @@ called once per connection attempt, no reconnect); an HTTP 401/403 on the upgrad
 same way defensively. The host marks that relay unhealthy for 30 minutes and restarts the relay
 once on a new home pick (at most twice per host session); the guest only logs it and falls back to
 the other session paths.
+
+## 8. Built-in Heroku relay and per-relay tokens
+
+User decision: PermaLAN runs its own iroh-relay 1.7.0 on Heroku in the US (always on), added to
+`RelayMap.BUILTIN_RELAYS` next to n0's four public relays with region "us". It requires an access
+token (the `HEROKU_TOKEN` constant in `RelayMap`); the token is public by design and lives in the
+source, because it only stops casual abuse, and it is never logged (a rejection logs "access
+denied", not the value). n0's relays get no token. `RelayMap.tokenFor` matches relays by normalized
+origin (scheme, lowercase host, effective port; path ignored; `wss`≡`https`, `ws`≡`http`), so a
+token is sent only to the host that owns it: a custom `hopline.relays` list gets
+`hopline.relay.token` only on its own origins, and no token ever goes to another host. Regions
+come from the built-in entries (Heroku and n0's use1/usw1 are "us") to break near-ties by the PC's
+timezone; the lowest measured latency still wins first.
+
+How a rejection is detected: see section 7 (iroh-relay 1.7.0 sends an `AuthDenied` frame after
+the challenge instead of an HTTP 401/403; `RelayClient` also handles 401/403 defensively). A
+rejected relay is marked unhealthy for 30 minutes and skipped by `pickHome`; the host restarts
+once on a new home pick (at most twice per session), and the guest only logs it and falls back.

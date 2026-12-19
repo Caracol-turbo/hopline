@@ -27,6 +27,10 @@ Hopline los prueba automáticamente, del más rápido al más lento:
 
 Las solicitudes de unión viajan por el relay y por ntfy.sh; no hace falta ninguna cuenta ni ningún servidor nuestro.
 
+## Relays
+
+Integrados están los cuatro relays públicos de n0 (Europa, EE. UU. Este, EE. UU. Oeste, Asia-Pacífico) y el relay propio de PermaLAN en Heroku, en EE. UU. (siempre activo). El relay de Heroku necesita un token de acceso que viene dentro de Hopline; cualquiera puede leerlo en el código (solo evita el abuso casual). `hopline.relays` y `hopline.relay.token` siguen sirviendo para usar tu propio relay; tu token solo se envía a los relays que indiques.
+
 ## Características
 
 - **Simple Voice Chat** funciona sobre el enlace P2P.
@@ -79,7 +83,7 @@ Propiedades de sistema para desarrolladores:
 | `-Dhopline.host.transports=p2p` | Un anfitrión solo publica estos tipos de transporte. |
 | `-Dhopline.ntfy.base=<url>` | Usa tu propio servidor ntfy para la señalización P2P. |
 | `-Dhopline.relays=<url,url\|off>` | Usa tus propios relays iroh (separados por comas); `off` desactiva el relay. |
-| `-Dhopline.relay.token=<token>` | Token de acceso para un relay que lo requiera. |
+| `-Dhopline.relay.token=<token>` | Token de acceso para los relays indicados en `hopline.relays` (solo se envía a ellos). |
 | `-Dhopline.p2p.relayOnly=true` | Un jugador que se une se salta todas las rutas directas y juega a través del relay (para pruebas). |
 
 Las pruebas en vivo de los relays se ejecutan con la variable de entorno `HOPLINE_LIVE_RELAY=1` (opcional `HOPLINE_LIVE_RELAY_URL`).

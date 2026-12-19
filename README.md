@@ -27,6 +27,10 @@ Hopline tries these automatically, fastest first:
 
 Join requests travel through the relay and ntfy.sh; no account and no server of ours is needed.
 
+## Relays
+
+Built in are n0's four public relays (Europe, US East, US West, Asia-Pacific) and PermaLAN's own US relay on Heroku (always on). The Heroku relay needs an access token that is built into Hopline; anyone can read it in the source (it only stops casual abuse). `hopline.relays` and `hopline.relay.token` still let you use your own relay; your token is sent only to the relays you list.
+
 ## Features
 
 - **Simple Voice Chat** works over the P2P link.
@@ -79,7 +83,7 @@ Developer system properties:
 | `-Dhopline.host.transports=p2p` | A host only publishes these transport types. |
 | `-Dhopline.ntfy.base=<url>` | Use your own ntfy server for P2P signaling. |
 | `-Dhopline.relays=<url,url\|off>` | Use your own iroh relays (comma-separated); `off` turns the relay off. |
-| `-Dhopline.relay.token=<token>` | Access token for a relay that requires one. |
+| `-Dhopline.relay.token=<token>` | Access token for the relays given in `hopline.relays` (sent only to them). |
 | `-Dhopline.p2p.relayOnly=true` | A joining player skips every direct path and plays through the relay (for testing). |
 
 Live relay tests run with the environment variable `HOPLINE_LIVE_RELAY=1` (optional `HOPLINE_LIVE_RELAY_URL`).
