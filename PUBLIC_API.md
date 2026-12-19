@@ -130,7 +130,9 @@ change within the 1.x line.
 - `dev.hopline.p2p.SignalStore.Blob` — a signaling file's bytes (`bytes`, `etag`).
 - `dev.hopline.p2p.NtfySignal` — ntfy signaling helpers (`topic`, `key`, `seal`, `open`, `publish`, `Subscriber`).
 - `dev.hopline.p2p.NtfySignal.Subscriber` — ntfy subscription with its state and `start`/`stop`.
-- `dev.hopline.p2p.relay.RelayMap` — relay list and home-relay choice (`regionOf`, `relays`, `pickHome`, `choose`).
+- `dev.hopline.p2p.relay.RelayMap` — relay list and home-relay choice (`regionOf`, `relays`, `pickHome`, `choose`, `chooseDetailed`, `isOwnRelay`, `lastPick`, `RelayPick`, `PickReason`, `OWN_RELAY_MAX_EXTRA_MS`).
+- `dev.hopline.p2p.relay.RelayMap.RelayPick` — a home-relay pick (`url`, `latencyMs`, `reason`).
+- `dev.hopline.p2p.relay.RelayMap.PickReason` — why a home relay was picked (`PREFERRED`, `FASTEST`, `NO_REPLY`).
 
 ## dev.hopline.players
 

@@ -26,6 +26,20 @@ import java.util.concurrent.TimeUnit
 object RelayMap {
     const val HEROKU_TOKEN = "hrl_5QxRMgm__lQjBtem1qO1ZNksFlki5SKi"
 
+    /** Why [chooseDetailed] picked a relay: preferred own relay, fastest of all, or no reply at all. */
+    enum class PickReason { PREFERRED, FASTEST, NO_REPLY }
+
+    /** A home-relay choice: the relay URL, its measured latency in milliseconds (null if none answered) and why it was picked. */
+    data class RelayPick(val url: String, val latencyMs: Long?, val reason: PickReason)
+
+    /** How much slower than the fastest relay our own relay may be and still be preferred. */
+    const val OWN_RELAY_MAX_EXTRA_MS = 150L
+
+    /** The last home relay chosen by [pickHome], for status screens; null before the first pick. */
+    @Volatile
+    var lastPick: RelayPick? = null
+        private set
+
     /** One relay and what it needs: its URL, region ("eu", "us", "ap" or null) and optional access token. */
     data class RelayEntry(val url: String, val region: String?, val token: String? = null)
 
@@ -93,6 +107,17 @@ object RelayMap {
     /** Pacing for our own relays (no rate limit): fast start, backing off on congestion. */
     val FAST_PACING = RelayPacing(1536 * 1024, 192 * 1024, 128, 64L * 1024, 96.0 / 1536.0)
 
+    private fun hostOrNull(relayUrl: String?): String? =
+        relayUrl?.let { url -> runCatching { URI(url.trim()).host }.getOrNull() }?.ifEmpty { null }
+
+    private fun isN0Host(host: String): Boolean = host.lowercase().endsWith(".relay.n0.iroh.link")
+
+    /** True for relays that are not n0's public ones (the built-in Heroku relay, anything in hopline.relays). */
+    fun isOwnRelay(url: String): Boolean {
+        val host = hostOrNull(url) ?: return false
+        return !isN0Host(host)
+    }
+
     /** n0's public relays (and an unknown relay) get [N0_PACING]; any other relay [FAST_PACING]. */
     fun pacingFor(relayUrl: String?): RelayPacing {
         val kb = System.getProperty(RATE_PROPERTY)?.trim()?.toIntOrNull()
@@ -106,8 +131,8 @@ object RelayMap {
                 minFactor = minOf(0.75, 96.0 * 1024 / bytesPerSec),
             )
         }
-        val host = relayUrl?.let { url -> runCatching { URI(url.trim()).host }.getOrNull() } ?: return N0_PACING
-        return if (host.lowercase().endsWith(".relay.n0.iroh.link")) N0_PACING else FAST_PACING
+        val host = hostOrNull(relayUrl) ?: return N0_PACING
+        return if (isN0Host(host)) N0_PACING else FAST_PACING
     }
 
     /** A short region code for n0's relays ("euc1"), or the relay's host name for any other relay. */
@@ -197,38 +222,63 @@ object RelayMap {
                 if (ms != null) "$name $ms ms" else "$name no reply"
             },
         )
-        val home = choose(latencies, TimeZone.getDefault().id) ?: toProbe.first()
-        val latency = latencies[home]
-        if (latency == null) {
-            Hopline.LOG.info("No relay answered the latency probe; using {}", home)
+        val pick = chooseDetailed(latencies, TimeZone.getDefault().id) ?: RelayPick(toProbe.first(), null, PickReason.NO_REPLY)
+        lastPick = pick
+        val home = pick.url
+        if (pick.latencyMs == null) {
+            Hopline.LOG.info("No relay answered the latency probe; using {} ({})", regionOf(home), pick.reason)
         } else {
-            Hopline.LOG.info("Home relay: {} ({} ms)", home, latency)
+            Hopline.LOG.info("Home relay: {} ({} ms, {})", regionOf(home), pick.latencyMs, pick.reason)
         }
         return home
     }
 
     /**
-     * Picks the home relay from measured latencies, in milliseconds (`null` = no reply).
-     * The fastest relay wins unless another relay is within max(15 ms, 15 %) of it *and* lies in
-     * the region of [tz]: Europe and Africa timezones are "eu", America is "us", Asia, Australia
-     * and Pacific are "ap"; n0's euc1 is "eu", use1/usw1 "us", aps1 "ap", the built-in Heroku
-     * relay is "us", and other relays have no region. Relays with no reply are ignored; when none
-     * answered, the first relay of the map is used. The keys can be relay URLs or region names.
-     * Returns null only for an empty map.
+     * Picks the home relay from measured latencies, in milliseconds (`null` = no reply), and says why:
+     * our own relays (see [isOwnRelay]) are preferred over n0's public ones when the best of ours is at
+     * most [OWN_RELAY_MAX_EXTRA_MS] slower than the best of the rest; otherwise the fastest wins.
+     * Within each group the fastest relay wins unless another relay is within max(15 ms, 15 %) of it
+     * *and* lies in the region of [tz]: Europe and Africa timezones are "eu", America is "us", Asia,
+     * Australia and Pacific are "ap"; n0's euc1 is "eu", use1/usw1 "us", aps1 "ap", the built-in
+     * Heroku relay is "us", and other relays have no region. Relays with no reply are ignored; when
+     * none answered, the first relay of the map is returned with [PickReason.NO_REPLY]. The keys can
+     * be relay URLs or region names. Returns null only for an empty map.
      */
-    fun choose(latencies: Map<String, Long?>, tz: String): String? {
+    fun choose(latencies: Map<String, Long?>, tz: String): String? = chooseDetailed(latencies, tz)?.url
+
+    /**
+     * Like [choose], but returns the relay, its latency and the [PickReason]; null only for an
+     * empty map. When none answered, the first key is returned with a null latency and
+     * [PickReason.NO_REPLY].
+     */
+    fun chooseDetailed(latencies: Map<String, Long?>, tz: String): RelayPick? {
         if (latencies.isEmpty()) return null
-        val answered = latencies.entries.filter { it.value != null }.sortedBy { it.value }
-        if (answered.isEmpty()) return latencies.keys.first()
-        val fastest = answered.first()
+        val answered = latencies.entries.filter { it.value != null }
+        if (answered.isEmpty()) return RelayPick(latencies.keys.first(), null, PickReason.NO_REPLY)
+        val own = answered.filter { isOwnRelay(it.key) }
+        val others = answered.filter { !isOwnRelay(it.key) }
+        val bestOwn = pickWithTies(own, tz)
+        val bestOther = pickWithTies(others, tz)
+        return if (bestOwn != null && (bestOther == null || bestOwn.value!! - bestOther.value!! <= OWN_RELAY_MAX_EXTRA_MS)) {
+            RelayPick(bestOwn.key, bestOwn.value, PickReason.PREFERRED)
+        } else {
+            RelayPick(bestOther!!.key, bestOther.value, PickReason.FASTEST)
+        }
+    }
+
+    /** Fastest entry of [entries], with the timezone region of [tz] breaking near ties. Null when empty. */
+    private fun pickWithTies(entries: List<Map.Entry<String, Long?>>, tz: String): Map.Entry<String, Long?>? {
+        if (entries.isEmpty()) return null
+        val sorted = entries.sortedBy { it.value }
+        val fastest = sorted.first()
         val fastestMs = fastest.value!!
         val tieBand = maxOf(TIE_MIN_MILLIS, fastestMs * TIE_FRACTION)
-        val contenders = answered.filter { it.value!! - fastestMs <= tieBand }
+        val contenders = sorted.filter { it.value!! - fastestMs <= tieBand }
         val region = timezoneRegion(tz)
         if (region != null) {
-            contenders.firstOrNull { relayRegion(it.key) == region }?.let { return it.key }
+            contenders.firstOrNull { relayRegion(it.key) == region }?.let { return it }
         }
-        return fastest.key
+        return fastest
     }
 
     /**

@@ -1,6 +1,7 @@
 package dev.hopline.p2p.relay
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -108,7 +109,8 @@ class RelayMapTest {
     fun `choose prefers the relay in the PC's region for near ties`() {
         val latencies = linkedMapOf(heroku to 40L, "https://euc1-1.relay.n0.iroh.link" to 45L)
         assertEquals(heroku, RelayMap.choose(latencies, "America/New_York"))
-        assertEquals("https://euc1-1.relay.n0.iroh.link", RelayMap.choose(latencies, "Europe/Madrid"))
+        // Our own relay is preferred over n0's even when it is slightly slower.
+        assertEquals(heroku, RelayMap.choose(latencies, "Europe/Madrid"))
         val clear = linkedMapOf(heroku to 30L, "https://euc1-1.relay.n0.iroh.link" to 120L)
         assertEquals(heroku, RelayMap.choose(clear, "Europe/Madrid"))
     }
@@ -158,7 +160,62 @@ class RelayMapTest {
             "https://relay.example.com" to 30L,
             "https://use1-1.relay.n0.iroh.link" to 40L,
         )
-        assertEquals("https://use1-1.relay.n0.iroh.link", RelayMap.choose(custom, "America/New_York"))
+        assertEquals("https://relay.example.com", RelayMap.choose(custom, "America/New_York"))
+        val n0Tie = linkedMapOf<String, Long?>(
+            "https://use1-1.relay.n0.iroh.link" to 30L,
+            "https://euc1-1.relay.n0.iroh.link" to 40L,
+        )
+        assertEquals("https://euc1-1.relay.n0.iroh.link", RelayMap.choose(n0Tie, "Europe/Madrid"))
+    }
+
+    @Test
+    fun `chooseDetailed prefers our relay within 150 ms of n0's best`() {
+        val n0Eu = RelayMap.BUILTIN_RELAYS[0].url
+        val own = RelayMap.BUILTIN_RELAYS.last().url
+        val latencies = linkedMapOf<String, Long?>(n0Eu to 47L, own to 118L)
+        val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
+        assertEquals(RelayMap.RelayPick(own, 118L, RelayMap.PickReason.PREFERRED), pick)
+    }
+
+    @Test
+    fun `chooseDetailed picks n0's fastest when our relay is more than 150 ms slower`() {
+        val n0Eu = RelayMap.BUILTIN_RELAYS[0].url
+        val own = "https://relay.example.com"
+        val latencies = linkedMapOf<String, Long?>(n0Eu to 40L, own to 200L)
+        val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
+        assertEquals(RelayMap.RelayPick(n0Eu, 40L, RelayMap.PickReason.FASTEST), pick)
+    }
+
+    @Test
+    fun `chooseDetailed ignores our relay when it does not answer`() {
+        val n0Eu = RelayMap.BUILTIN_RELAYS[0].url
+        val own = RelayMap.BUILTIN_RELAYS.last().url
+        val latencies = linkedMapOf<String, Long?>(own to null, n0Eu to 47L)
+        val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
+        assertEquals(RelayMap.RelayPick(n0Eu, 47L, RelayMap.PickReason.FASTEST), pick)
+    }
+
+    @Test
+    fun `chooseDetailed prefers the fastest of our own relays`() {
+        val latencies = linkedMapOf<String, Long?>("https://a.example.com" to 90L, "https://b.example.com" to 95L)
+        val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
+        assertEquals(RelayMap.RelayPick("https://a.example.com", 90L, RelayMap.PickReason.PREFERRED), pick)
+    }
+
+    @Test
+    fun `chooseDetailed reports no reply with the first key and no latency`() {
+        val latencies = linkedMapOf<String, Long?>("https://a.example.com" to null, "https://b.example.com" to null)
+        val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
+        assertEquals(RelayMap.RelayPick("https://a.example.com", null, RelayMap.PickReason.NO_REPLY), pick)
+        assertNull(RelayMap.chooseDetailed(emptyMap(), "Europe/Madrid"))
+    }
+
+    @Test
+    fun `isOwnRelay is true for our relays and false for n0's and non-URLs`() {
+        assertFalse(RelayMap.isOwnRelay(RelayMap.BUILTIN_RELAYS[0].url))
+        assertTrue(RelayMap.isOwnRelay(RelayMap.BUILTIN_RELAYS.last().url))
+        assertTrue(RelayMap.isOwnRelay("https://relay.example.com"))
+        assertFalse(RelayMap.isOwnRelay("eu"))
     }
 
     @Test
