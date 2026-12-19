@@ -100,7 +100,7 @@ object AuthClient {
 
         override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
             //? if >=1.20.5 {
-            renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+            super.render(guiGraphics, mouseX, mouseY, partialTick)
             //?} else
             /*renderBackground(guiGraphics)*/
             guiGraphics.drawCenteredString(font, title, width / 2, height / 2 - font.lineHeight / 2, 0xFFFFFFFF.toInt())
