@@ -13,19 +13,36 @@ import java.util.concurrent.TimeUnit
 /**
  * The relays Hopline may use and the choice of a "home" relay (the closest one).
  *
- * By default these are the public relays run by n0 for iroh (https://www.iroh.computer). n0 offers
- * them free, without an account, for development and hobby use, rate limited and without an
- * uptime guarantee. Hopline uses them mainly to exchange connection details, and for game traffic
- * only when no direct path works. The list can be replaced (system property
+ * Built in are n0's four public relays for iroh (https://www.iroh.computer; free, without an
+ * account, for development and hobby use, rate limited and without an uptime guarantee) and
+ * PermaLAN's own relay on Heroku (US, always on), which requires an access token that is built
+ * into Hopline. Hopline uses the relays mainly to exchange connection details, and for game
+ * traffic only when no direct path works. The list can be replaced (system property
  * `hopline.relays`, comma-separated URLs) with a self-hosted iroh-relay or a paid one; an
- * optional token (`hopline.relay.token`) is sent as `Authorization: Bearer`.
+ * optional token (`hopline.relay.token`) is sent as `Authorization: Bearer` to the relays listed
+ * there. Each relay gets only its own token (see [tokenFor]): a token is never sent to another
+ * host.
  */
 object RelayMap {
+    const val HEROKU_TOKEN = "hrl_5QxRMgm__lQjBtem1qO1ZNksFlki5SKi"
+
+    /** One relay and what it needs: its URL, region ("eu", "us", "ap" or null) and optional access token. */
+    data class RelayEntry(val url: String, val region: String?, val token: String? = null)
+
     val N0_PUBLIC_RELAYS: List<String> = listOf(
         "https://euc1-1.relay.n0.iroh.link",
         "https://use1-1.relay.n0.iroh.link",
         "https://usw1-1.relay.n0.iroh.link",
         "https://aps1-1.relay.n0.iroh.link",
+    )
+
+    /** The relays used when `hopline.relays` is not set: n0's public relays plus PermaLAN's Heroku relay. */
+    val BUILTIN_RELAYS: List<RelayEntry> = listOf(
+        RelayEntry("https://euc1-1.relay.n0.iroh.link", "eu"),
+        RelayEntry("https://use1-1.relay.n0.iroh.link", "us"),
+        RelayEntry("https://usw1-1.relay.n0.iroh.link", "us"),
+        RelayEntry("https://aps1-1.relay.n0.iroh.link", "ap"),
+        RelayEntry("https://permalan-relay-us-dc67cf0360c9.herokuapp.com", "us", HEROKU_TOKEN),
     )
 
     private const val RELAYS_PROPERTY = "hopline.relays"
@@ -41,13 +58,46 @@ object RelayMap {
         return if (host.endsWith(".relay.n0.iroh.link")) host.substringBefore('-') else host
     }
 
-    /** The relays to use: the configured list, or n0's public relays. Empty means "relay off". */
-    fun relays(): List<String> {
-        val configured = System.getProperty(RELAYS_PROPERTY) ?: return N0_PUBLIC_RELAYS
+    /** The configured list when `hopline.relays` is set, or null. Empty list means "relay off". */
+    private fun configuredRelays(): List<String>? {
+        val configured = System.getProperty(RELAYS_PROPERTY) ?: return null
         return configured.split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "off" }
     }
 
-    fun authToken(): String? = System.getProperty(TOKEN_PROPERTY)?.trim()?.ifEmpty { null }
+    /** The relays to use: the configured list, or the built-in relays. Empty means "relay off". */
+    fun relays(): List<String> = configuredRelays() ?: BUILTIN_RELAYS.map { it.url }
+
+    private fun configuredToken(): String? = System.getProperty(TOKEN_PROPERTY)?.trim()?.ifEmpty { null }
+
+    /**
+     * The access token to send to [relayUrl], or null when none should be sent.
+     *
+     * With `hopline.relays` set, `hopline.relay.token` goes only to relays whose origin matches an
+     * entry of that list, and a built-in relay keeps its built-in token (when the property is not
+     * set). Without it, a built-in relay gets its built-in token and any other host gets null.
+     */
+    fun tokenFor(relayUrl: String): String? {
+        val target = origin(relayUrl) ?: return null
+        val builtinToken = BUILTIN_RELAYS.firstOrNull { origin(it.url) == target }?.token
+        val configured = configuredRelays() ?: return builtinToken
+        val configuredOrigins = configured.mapNotNull { origin(it) }.toSet()
+        if (target in configuredOrigins) return configuredToken() ?: builtinToken
+        return builtinToken
+    }
+
+    /** Scheme (wss≡https, ws≡http), host and effective port; lowercased, path and trailing slash ignored. */
+    private fun origin(url: String): String? {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+        val rawScheme = uri.scheme?.lowercase() ?: return null
+        val scheme = when (rawScheme) {
+            "wss", "https" -> "https"
+            "ws", "http" -> "http"
+            else -> return null
+        }
+        val host = uri.host?.lowercase() ?: return null
+        val port = if (uri.port > 0) uri.port else if (scheme == "https") 443 else 80
+        return "$scheme://$host:$port"
+    }
 
     /**
      * The relay to use as "home": every relay is probed at once (three `GET /ping` on one keep-alive
@@ -85,9 +135,10 @@ object RelayMap {
      * Picks the home relay from measured latencies, in milliseconds (`null` = no reply).
      * The fastest relay wins unless another relay is within max(15 ms, 15 %) of it *and* lies in
      * the region of [tz]: Europe and Africa timezones are "eu", America is "us", Asia, Australia
-     * and Pacific are "ap"; n0's euc1 is "eu", use1/usw1 "us" and aps1 "ap", and other relays
-     * have no region. Relays with no reply are ignored; when none answered, the first relay of the
-     * map is used. The keys can be relay URLs or region names. Returns null only for an empty map.
+     * and Pacific are "ap"; n0's euc1 is "eu", use1/usw1 "us", aps1 "ap", the built-in Heroku
+     * relay is "us", and other relays have no region. Relays with no reply are ignored; when none
+     * answered, the first relay of the map is used. The keys can be relay URLs or region names.
+     * Returns null only for an empty map.
      */
     fun choose(latencies: Map<String, Long?>, tz: String): String? {
         if (latencies.isEmpty()) return null
@@ -146,11 +197,17 @@ object RelayMap {
         else -> null
     }
 
-    private fun relayRegion(relay: String): String? = when (regionOf(relay)) {
-        "euc1" -> "eu"
-        "use1", "usw1" -> "us"
-        "aps1" -> "ap"
-        else -> null
+    private fun relayRegion(relay: String): String? {
+        val target = origin(relay)
+        if (target != null) {
+            BUILTIN_RELAYS.firstOrNull { origin(it.url) == target }?.let { return it.region }
+        }
+        return when (regionOf(relay)) {
+            "euc1" -> "eu"
+            "use1", "usw1" -> "us"
+            "aps1" -> "ap"
+            else -> null
+        }
     }
 
     private fun pingUrl(relayUrl: String): String {

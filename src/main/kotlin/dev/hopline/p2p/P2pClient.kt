@@ -206,7 +206,7 @@ class P2pClient(
             onStateChange = { state ->
                 if (state == dev.hopline.p2p.relay.RelayClient.State.CONNECTED) connected.complete(true)
             },
-            authToken = dev.hopline.p2p.relay.RelayMap.authToken(),
+            authToken = dev.hopline.p2p.relay.RelayMap.tokenFor(relayUrl),
         )
         eng.relayOnly = relayOnly
         eng.attachRelay { peer, bytes -> client.send(peer, bytes) }

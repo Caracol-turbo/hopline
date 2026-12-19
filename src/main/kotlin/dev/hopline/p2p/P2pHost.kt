@@ -186,7 +186,7 @@ class P2pHost(
                         engine?.onRelayDatagram(source, data)
                     }
                 },
-                authToken = dev.hopline.p2p.relay.RelayMap.authToken(),
+                authToken = dev.hopline.p2p.relay.RelayMap.tokenFor(home),
             )
             engine?.attachRelay { peer, bytes -> client.send(peer, bytes) }
             relayClient = client
