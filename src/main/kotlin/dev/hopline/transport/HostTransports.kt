@@ -1,5 +1,6 @@
 package dev.hopline.transport
 
+import dev.hopline.util.LogSafe
 import dev.hopline.Hopline
 import dev.hopline.transport.Transport
 import java.net.Inet4Address
@@ -85,7 +86,7 @@ class HostTransports(
             }
 
             if (!UpnpClient.isPublicIpv4(mapping.externalIp)) {
-                Hopline.LOG.warn("double NAT / CGNAT, UPnP address not reachable ({})", mapping.externalIp)
+                Hopline.LOG.warn("double NAT / CGNAT, UPnP address not reachable ({})", LogSafe.addr(mapping.externalIp))
                 safeUnmap(mapping)
                 return
             }
@@ -109,7 +110,7 @@ class HostTransports(
                 safeUnmap(mapping)
                 return
             }
-            Hopline.LOG.info("UPnP mapped {}:{} -> local port {}", mapping.externalIp, mapping.externalPort, port)
+            Hopline.LOG.info("UPnP mapped {} -> local port {}", LogSafe.addr(mapping.externalIp, mapping.externalPort), port)
             toPublish?.let { onChange(it) }
             mapVoicePort(gateway)
         } catch (e: Exception) {

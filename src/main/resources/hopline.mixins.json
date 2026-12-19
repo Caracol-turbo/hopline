@@ -4,8 +4,10 @@
   "package": "dev.hopline.mixin",
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
+    "ConnectionLogMixin",
     "HoplineServerAccessor",
     "PongMixin",
+    "ServerLoginListenerLogMixin",
     "ServerLoginRemapMixin"
   ],
   "client": [

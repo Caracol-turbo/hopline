@@ -1,5 +1,6 @@
 package dev.hopline.p2p
 
+import dev.hopline.util.LogSafe
 import dev.hopline.Hopline
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -9,8 +10,12 @@ import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.security.SecureRandom
 
-data class Endpoint(val host: String, val port: Int)            // IPv6 hosts without brackets
-data class Candidate(val kind: String, val endpoint: Endpoint)  // "local4" | "local6" | "stun" | "upnp"
+data class Endpoint(val host: String, val port: Int) {           // IPv6 hosts without brackets
+    override fun toString(): String = LogSafe.addr(host, port)
+}
+data class Candidate(val kind: String, val endpoint: Endpoint) { // "local4" | "local6" | "stun" | "upnp"
+    override fun toString(): String = "$kind@$endpoint"
+}
 data class NatInfo(val mapped: List<Endpoint>, val hardNat: Boolean)
 
 object Stun {
@@ -100,7 +105,7 @@ object Stun {
                 channel.send(ByteBuffer.wrap(req), target)
                 pending[TxKey(txId)] = server
             } catch (e: Exception) {
-                Hopline.LOG.warn("STUN send to {}:{} failed: {}", server.host, server.port, e.message)
+                Hopline.LOG.warn("STUN send to {} failed: {}", LogSafe.addr(server.host, server.port), e.message)
             }
         }
 
@@ -146,10 +151,10 @@ object Stun {
 
                     if (matchedKey != null && endpoint != null) {
                         val server = pending.remove(matchedKey)
-                        Hopline.LOG.debug("STUN response from {}:{} -> {}:{}", server?.host, server?.port, endpoint.host, endpoint.port)
+                        Hopline.LOG.debug("STUN response from {} -> {}", LogSafe.addr(server?.host, server?.port), LogSafe.addr(endpoint.host, endpoint.port))
                         results.add(endpoint)
                     } else {
-                        Hopline.LOG.debug("Ignoring non-matching UDP packet from {} during STUN query ({} bytes)", sender, packet.size)
+                        Hopline.LOG.debug("Ignoring non-matching UDP packet from {} during STUN query ({} bytes)", LogSafe.addr(sender), packet.size)
                     }
                 }
             }

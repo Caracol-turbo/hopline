@@ -1,5 +1,6 @@
 package dev.hopline.p2p
 
+import dev.hopline.util.LogSafe
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import dev.hopline.transport.Transport
@@ -11,6 +12,8 @@ data class SignalCandidate(
     val host: String,
     val port: Int,
 ) {
+    override fun toString(): String = "$kind@${LogSafe.addr(host, port)}"
+
     fun toCandidate(): Candidate = Candidate(kind, Endpoint(host, port))
 
     companion object {

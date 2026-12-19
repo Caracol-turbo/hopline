@@ -6,6 +6,7 @@ package dev.hopline.p2p.relay
  * (https://github.com/n0-computer/iroh, MIT / Apache-2.0, © n0, inc.); keepalive timings follow
  * iroh's relay actor.
  */
+import dev.hopline.util.LogSafe
 import dev.hopline.Hopline
 import java.net.URI
 import java.net.http.HttpClient
@@ -278,7 +279,7 @@ class RelayClient(
         }
     }
 
-    private fun host(): String = URI.create(wsUrl(relayUrl)).host ?: relayUrl
+    private fun host(): String = LogSafe.addr(URI.create(wsUrl(relayUrl)).host ?: relayUrl)
 
     private inner class Listener(private val myGeneration: Int) : WebSocket.Listener {
         private var buffer = ByteBuffer.allocate(4096)

@@ -1,5 +1,6 @@
 package dev.hopline.transport
 
+import dev.hopline.util.LogSafe
 import dev.hopline.Hopline
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -95,7 +96,7 @@ object UpnpClient {
                 val xml = try {
                     httpGet(uri, minOf(HTTP_TIMEOUT_MS, remainingMs))
                 } catch (e: Exception) {
-                    Hopline.LOG.debug("UPnP description fetch failed for {}: {}", location, e.message)
+                    Hopline.LOG.debug("UPnP description fetch failed for {}: {}", LogSafe.addr(host, uri.port.takeIf { it > 0 }), e.message)
                     continue
                 } ?: continue
 
@@ -107,7 +108,7 @@ object UpnpClient {
                         probe.localAddress
                     }
                 } catch (e: Exception) {
-                    Hopline.LOG.debug("UPnP localAddress probe failed for {}: {}", host, e.message)
+                    Hopline.LOG.debug("UPnP localAddress probe failed for {}: {}", LogSafe.addr(host), e.message)
                     continue
                 }
                 if (localAddress == null || localAddress.isAnyLocalAddress) continue
