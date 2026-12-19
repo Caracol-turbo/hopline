@@ -37,10 +37,16 @@ internal class RelayClient(
     private val onStateChange: (State) -> Unit = {},
     private val onPeerGone: (endpointId: ByteArray) -> Unit = {},
     private val authToken: String? = null,
+    /** Called once when the relay rejects our token (or a token is required and we sent none). */
+    private val onDenied: (reason: String) -> Unit = {},
     private val http: HttpClient = SHARED_HTTP,
 ) : AutoCloseable {
 
-    enum class State { CONNECTING, CONNECTED, RATE_LIMITED, DISCONNECTED, CLOSED }
+    /**
+     * [DENIED] is terminal (until [close]): the relay refused our credentials and we do not
+     * reconnect; see [onDenied].
+     */
+    enum class State { CONNECTING, CONNECTED, RATE_LIMITED, DISCONNECTED, CLOSED, DENIED }
 
     private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "Hopline-relay").apply { isDaemon = true }
@@ -96,7 +102,7 @@ internal class RelayClient(
 
     private fun connect() {
         val myGeneration = synchronized(lock) {
-            if (state == State.CLOSED) return
+            if (isTerminal(state)) return
             setState(State.CONNECTING)
             ++generation
         }
@@ -109,16 +115,58 @@ internal class RelayClient(
         // and before the relay's challenge can be handled.
         builder.buildAsync(URI.create(wsUrl(relayUrl)), listener).whenComplete { _, error ->
             if (error != null) {
-                Hopline.LOG.info("Relay {}: connection failed: {}", host(), error.cause?.message ?: error.message)
-                runSoon { scheduleReconnect(myGeneration) }
+                val deniedStatus = authDeniedStatus(error)
+                if (deniedStatus != null) {
+                    runSoon { deny(myGeneration, "HTTP $deniedStatus") }
+                } else {
+                    Hopline.LOG.info("Relay {}: connection failed: {}", host(), error.cause?.message ?: error.message)
+                    runSoon { scheduleReconnect(myGeneration) }
+                }
             }
         }
         // The relay must challenge us (or confirm a header auth) promptly.
         scheduler.schedule({ handshakeTimeout(myGeneration) }, HANDSHAKE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
     }
 
+    /** The HTTP status of a failed WebSocket upgrade when it means our token was refused. */
+    private fun authDeniedStatus(error: Throwable): Int? {
+        var t: Throwable? = error
+        while (t != null) {
+            if (t is java.net.http.WebSocketHandshakeException) {
+                val status = runCatching { t.response.statusCode() }.getOrNull()
+                if (status == 401 || status == 403) return status
+            }
+            t = t.cause
+        }
+        return null
+    }
+
+    /**
+     * The relay refused our credentials (an `AuthDenied` frame, or HTTP 401/403 on the upgrade).
+     * Stop reconnecting and notify [onDenied] once for this connection attempt.
+     */
+    private fun deny(myGeneration: Int, reason: String) {
+        synchronized(lock) {
+            if (generation != myGeneration || isTerminal(state)) return
+            generation++
+            pingTask?.cancel(false)
+            pingDeadline?.cancel(false)
+            socket?.let { runCatching { it.abort() } }
+            socket = null
+            setState(State.DENIED)
+        }
+        Hopline.LOG.warn("Relay {}: access denied (token rejected or missing); not retrying", host())
+        try {
+            onDenied(reason)
+        } catch (e: Exception) {
+            Hopline.LOG.warn("Relay denial handler failed: {}", e.toString())
+        }
+    }
+
+    private fun isTerminal(state: State): Boolean = state == State.CLOSED || state == State.DENIED
+
     private fun adopt(myGeneration: Int, ws: WebSocket): Boolean = synchronized(lock) {
-        if (generation != myGeneration || state == State.CLOSED) {
+        if (generation != myGeneration || isTerminal(state)) {
             runCatching { ws.abort() }
             return false
         }
@@ -157,10 +205,7 @@ internal class RelayClient(
                 Hopline.LOG.info("Relay {}: connected as {}", host(), RelayIdentity.shortId(identity.endpointId))
                 schedulePings(myGeneration)
             }
-            is RelayFrame.AuthDenied -> {
-                Hopline.LOG.warn("Relay {}: authentication denied: {}", host(), frame.reason)
-                dropConnection(myGeneration, backoffMillis = MAX_BACKOFF_MILLIS)
-            }
+            is RelayFrame.AuthDenied -> deny(myGeneration, frame.reason)
             is RelayFrame.Datagrams -> for (d in frame.datagrams) {
                 try {
                     onDatagram(frame.source, d)
@@ -220,7 +265,7 @@ internal class RelayClient(
     /** Closes the current connection (if still [myGeneration]) and reconnects later. */
     private fun dropConnection(myGeneration: Int, backoffMillis: Long? = null) {
         synchronized(lock) {
-            if (generation != myGeneration || state == State.CLOSED) return
+            if (generation != myGeneration || isTerminal(state)) return
             socket?.let { runCatching { it.abort() } }
             socket = null
             if (backoffMillis != null) reconnectDelayMillis = backoffMillis
@@ -230,7 +275,7 @@ internal class RelayClient(
 
     private fun scheduleReconnect(myGeneration: Int) {
         val delay = synchronized(lock) {
-            if (generation != myGeneration || state == State.CLOSED) return
+            if (generation != myGeneration || isTerminal(state)) return
             setState(State.DISCONNECTED)
             generation++
             pingTask?.cancel(false)
@@ -315,7 +360,7 @@ internal class RelayClient(
         }
 
         override fun onError(webSocket: WebSocket, error: Throwable) {
-            if (state == State.CLOSED) return
+            if (isTerminal(state)) return
             Hopline.LOG.info("Relay {}: {}", host(), error.toString())
             runSoon { dropConnection(myGeneration) }
         }

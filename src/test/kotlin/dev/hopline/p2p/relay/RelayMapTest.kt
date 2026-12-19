@@ -2,7 +2,54 @@ package dev.hopline.p2p.relay
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpHeaders
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.util.Optional
+import java.util.concurrent.CompletableFuture
+
+/** Answers every probe with a fixed latency, recording the URIs it was asked for. */
+private class FakeHttpClient(private val latencyMs: Long) : HttpClient() {
+    val requested = java.util.Collections.synchronizedList(mutableListOf<URI>())
+
+    override fun <T> sendAsync(request: HttpRequest, responseHandler: HttpResponse.BodyHandler<T>): CompletableFuture<HttpResponse<T>> {
+        requested.add(request.uri())
+        val response = object : HttpResponse<T> {
+            override fun statusCode(): Int = 200
+            override fun request(): HttpRequest = request
+            override fun previousResponse(): Optional<HttpResponse<T>> = Optional.empty()
+            override fun headers(): HttpHeaders = HttpHeaders.of(emptyMap<String, List<String>>()) { _, _ -> true }
+            override fun body(): T? = null
+            override fun sslSession(): Optional<javax.net.ssl.SSLSession> = Optional.empty()
+            override fun uri(): URI = request.uri()
+            override fun version(): HttpClient.Version = HttpClient.Version.HTTP_1_1
+        }
+        return CompletableFuture.completedFuture(response)
+    }
+
+    override fun <T> sendAsync(
+        request: HttpRequest,
+        responseHandler: HttpResponse.BodyHandler<T>,
+        pushPromiseHandler: HttpResponse.PushPromiseHandler<T>?,
+    ): CompletableFuture<HttpResponse<T>> = sendAsync(request, responseHandler)
+
+    override fun <T> send(request: HttpRequest, responseHandler: HttpResponse.BodyHandler<T>): HttpResponse<T> =
+        sendAsync(request, responseHandler).join()
+
+    override fun cookieHandler(): Optional<java.net.CookieHandler> = Optional.empty()
+    override fun connectTimeout(): Optional<java.time.Duration> = Optional.empty()
+    override fun followRedirects(): HttpClient.Redirect = HttpClient.Redirect.NEVER
+    override fun proxy(): Optional<java.net.ProxySelector> = Optional.empty()
+    override fun sslContext(): javax.net.ssl.SSLContext = javax.net.ssl.SSLContext.getDefault()
+    override fun sslParameters(): javax.net.ssl.SSLParameters = javax.net.ssl.SSLParameters()
+    override fun authenticator(): Optional<java.net.Authenticator> = Optional.empty()
+    override fun version(): HttpClient.Version = HttpClient.Version.HTTP_1_1
+    override fun executor(): Optional<java.util.concurrent.Executor> = Optional.empty()
+}
 
 class RelayMapTest {
     private val heroku = "https://permalan-relay-us-dc67cf0360c9.herokuapp.com"
@@ -64,6 +111,21 @@ class RelayMapTest {
         assertEquals("https://euc1-1.relay.n0.iroh.link", RelayMap.choose(latencies, "Europe/Madrid"))
         val clear = linkedMapOf(heroku to 30L, "https://euc1-1.relay.n0.iroh.link" to 120L)
         assertEquals(heroku, RelayMap.choose(clear, "Europe/Madrid"))
+    }
+
+    @Test
+    fun `pickHome skips relays marked unhealthy unless all are`() {
+        val a = "https://unhealthy-a.example"
+        val b = "https://healthy-b.example"
+        RelayMap.markUnhealthy(a, "test denial")
+        val fake = FakeHttpClient(100L)
+        assertEquals(b, RelayMap.pickHome(listOf(a, b), fake))
+        assertTrue(fake.requested.isNotEmpty() && fake.requested.all { it.host == "healthy-b.example" }, "only the healthy relay should be probed")
+
+        RelayMap.markUnhealthy(b, "test denial")
+        val fake2 = FakeHttpClient(100L)
+        assertEquals(a, RelayMap.pickHome(listOf(a, b), fake2), "all unhealthy: probes all and picks the first")
+        assertEquals(setOf("unhealthy-a.example", "healthy-b.example"), fake2.requested.map { it.host }.toSet())
     }
 
     @Test

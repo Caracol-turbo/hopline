@@ -51,6 +51,31 @@ object RelayMap {
     private const val PROBE_ROUNDS = 3
     private const val TIE_MIN_MILLIS = 15.0
     private const val TIE_FRACTION = 0.15
+    private const val UNHEALTHY_MILLIS = 30 * 60 * 1000L
+
+    /** Relay origin -> time (millis) until which it is skipped, because it rejected our token. */
+    private val unhealthyUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Skips [relayUrl] for [UNHEALTHY_MILLIS] (e.g. its access token was rejected). Keyed by
+     * origin, so its path or scheme variant does not matter.
+     */
+    fun markUnhealthy(relayUrl: String, reason: String) {
+        val key = origin(relayUrl) ?: relayUrl.trim()
+        unhealthyUntil[key] = System.currentTimeMillis() + UNHEALTHY_MILLIS
+        Hopline.LOG.info("Relay {} marked unhealthy for {} min: {}", hostOf(relayUrl), UNHEALTHY_MILLIS / 60_000, reason)
+    }
+
+    private fun isUnhealthy(relayUrl: String, now: Long = System.currentTimeMillis()): Boolean {
+        val key = origin(relayUrl) ?: relayUrl.trim()
+        val until = unhealthyUntil[key] ?: return false
+        if (until > now) return true
+        unhealthyUntil.remove(key, until)
+        return false
+    }
+
+    private fun hostOf(relayUrl: String): String =
+        runCatching { URI(relayUrl.trim()).host }.getOrNull() ?: relayUrl
 
     /** A short region code for n0's relays ("euc1"), or the relay's host name for any other relay. */
     fun regionOf(relayUrl: String): String {
@@ -103,12 +128,30 @@ object RelayMap {
      * The relay to use as "home": every relay is probed at once (three `GET /ping` on one keep-alive
      * connection, the first warming it up, so DNS/TCP/TLS do not skew the comparison) and the one
      * with the lowest latency wins, with the PC's timezone breaking near-ties (see [choose]).
-     * The first relay of the list when none answers. Null when the relay is turned off.
+     * Relays marked unhealthy (see [markUnhealthy]) are not probed, unless all are. The first
+     * relay of the probed list when none answers. Null when the relay is turned off.
      */
     fun pickHome(relays: List<String> = relays(), http: HttpClient = probeClient): String? {
         if (relays.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        val healthy = relays.filterNot { isUnhealthy(it, now) }
+        val skipped = relays.filter { it !in healthy }
+        val toProbe = when {
+            healthy.isEmpty() -> {
+                if (relays.isNotEmpty()) Hopline.LOG.info("All relays are marked unhealthy; probing all anyway")
+                relays
+            }
+            skipped.isNotEmpty() -> {
+                Hopline.LOG.info(
+                    "Skipping unhealthy relay(s): {}",
+                    skipped.joinToString(", ") { regionOf(it) },
+                )
+                healthy
+            }
+            else -> healthy
+        }
         val probes = LinkedHashMap<String, CompletableFuture<Long?>>()
-        for (url in relays) probes[url] = probeRelay(http, url)
+        for (url in toProbe) probes[url] = probeRelay(http, url)
         CompletableFuture.allOf(*probes.values.toTypedArray())
             .completeOnTimeout(null, PROBE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
             .join()
@@ -121,7 +164,7 @@ object RelayMap {
                 if (ms != null) "$name $ms ms" else "$name no reply"
             },
         )
-        val home = choose(latencies, TimeZone.getDefault().id) ?: relays.first()
+        val home = choose(latencies, TimeZone.getDefault().id) ?: toProbe.first()
         val latency = latencies[home]
         if (latency == null) {
             Hopline.LOG.info("No relay answered the latency probe; using {}", home)

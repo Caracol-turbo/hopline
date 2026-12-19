@@ -51,6 +51,12 @@ class P2pHost(
     @Volatile
     private var relayClient: dev.hopline.p2p.relay.RelayClient? = null
 
+    private val relayRestartLock = Any()
+
+    /** Relay restarts this host session made because its token was rejected (at most [MAX_RELAY_RESTARTS]). */
+    @Volatile
+    private var relayRestarts = 0
+
     @Volatile
     private var upnpMapping: UpnpMapping? = null
 
@@ -173,30 +179,71 @@ class P2pHost(
         } else {
             val identity = dev.hopline.p2p.relay.RelayIdentity.loadOrCreate(keyFile.resolveSibling("relay-key"))
             relayIdentity = identity
-            val signalKey = NtfySignal.key(roomId, P2pSignal.encodeBase64(pubRaw))
-            val client = dev.hopline.p2p.relay.RelayClient(
-                relayUrl = home,
-                identity = identity,
-                onDatagram = { source, data ->
-                    val sealed = dev.hopline.p2p.relay.RelaySignal.decode(data)
-                    if (sealed != null) {
-                        handleSealedSignal(signalKey, sealed, "relay", keyPair, candidates)
-                    } else {
-                        // Session traffic of a guest using the relay path.
-                        engine?.onRelayDatagram(source, data)
-                    }
-                },
-                authToken = dev.hopline.p2p.relay.RelayMap.tokenFor(home),
-            )
-            engine?.attachRelay { peer, bytes -> client.send(peer, bytes) }
-            relayClient = client
-            P2pDiagnostics.relayProvider = { client.relayUrl to client.state.name.lowercase() }
-            client.start()
-            client
+            connectRelay(home, identity, pubRaw, keyPair, candidates)
         }
     } catch (e: Exception) {
         Hopline.LOG.warn("P2P relay failed to start: {}", e.message)
         null
+    }
+
+    private fun connectRelay(
+        home: String,
+        identity: dev.hopline.p2p.relay.RelayIdentity,
+        pubRaw: ByteArray,
+        keyPair: KeyPair,
+        candidates: List<Candidate>,
+    ): dev.hopline.p2p.relay.RelayClient {
+        val signalKey = NtfySignal.key(roomId, P2pSignal.encodeBase64(pubRaw))
+        val client = dev.hopline.p2p.relay.RelayClient(
+            relayUrl = home,
+            identity = identity,
+            onDatagram = { source, data ->
+                val sealed = dev.hopline.p2p.relay.RelaySignal.decode(data)
+                if (sealed != null) {
+                    handleSealedSignal(signalKey, sealed, "relay", keyPair, candidates)
+                } else {
+                    // Session traffic of a guest using the relay path.
+                    engine?.onRelayDatagram(source, data)
+                }
+            },
+            authToken = dev.hopline.p2p.relay.RelayMap.tokenFor(home),
+            onDenied = { reason ->
+                dev.hopline.p2p.relay.RelayMap.markUnhealthy(home, reason)
+                restartRelayOnDenied(pubRaw, keyPair, candidates, home)
+            },
+        )
+        engine?.attachRelay { peer, bytes -> client.send(peer, bytes) }
+        relayClient = client
+        P2pDiagnostics.relayProvider = { client.relayUrl to client.state.name.lowercase() }
+        client.start()
+        return client
+    }
+
+    /** Backs off from a relay that rejected our token: re-picks a home, once per denial, up to [MAX_RELAY_RESTARTS]. */
+    private fun restartRelayOnDenied(
+        pubRaw: ByteArray,
+        keyPair: KeyPair,
+        candidates: List<Candidate>,
+        failedHome: String,
+    ) {
+        synchronized(relayRestartLock) {
+            if (stopped.get() || relayRestarts >= MAX_RELAY_RESTARTS) return
+            relayRestarts++
+        }
+        Thread({
+            try {
+                if (stopped.get()) return@Thread
+                val next = dev.hopline.p2p.relay.RelayMap.pickHome() ?: return@Thread
+                if (next == failedHome || stopped.get()) return@Thread
+                val identity = relayIdentity ?: return@Thread
+                Hopline.LOG.info("P2P relay: switching from {} to {}", failedHome, next)
+                val old = relayClient
+                val replacement = connectRelay(next, identity, pubRaw, keyPair, candidates)
+                if (old != null && old !== replacement) runCatching { old.close() }
+            } catch (e: Exception) {
+                Hopline.LOG.warn("P2P relay restart failed: {}", e.message)
+            }
+        }, "Hopline-Relay-Restart").apply { isDaemon = true }.start()
     }
 
     /** A join request or failure report sealed with the world's signaling key (ntfy or relay). */
@@ -577,6 +624,7 @@ class P2pHost(
     private companion object {
         private const val LOCAL_CLOCK_MAX_AGE_MS = 300_000L
         const val KEEPALIVE_INTERVAL_MS = 15_000L
+        private const val MAX_RELAY_RESTARTS = 2
         val keepaliveRng = java.security.SecureRandom()
         private const val KEY_FILE_SIZE = Crypto.PRIVATE_KEY_SIZE + Crypto.PUBLIC_KEY_SIZE
         private const val SIGNAL_POLL_INTERVAL_MS = 2_000L

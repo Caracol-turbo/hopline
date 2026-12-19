@@ -95,3 +95,16 @@ assignable globals: a mod calls `PlayerHooks.registerAuthContext`,
 rely on injection order; PermaLAN changes Hopline's behaviour only through Hopline hooks.
 
 Shared vanilla targets were checked: `IntegratedServer.<init>` TAIL (both: PermaLAN activates its cloud identities; Hopline returns early when `inviteHandledElsewhere` says the world is PermaLAN's, and that check reads PermaLAN's binding store, not state set by PermaLAN's own hook, so order does not matter); `PauseScreen.init` TAIL (both add a button at the same place, but Hopline's "Invite friends" is hidden through `inviteHandledElsewhere` exactly when PermaLAN adds its status button); `PlayerList` (Hopline `placeNewPlayer` TAIL vs PermaLAN `loadPlayerData`/`load` ModifyExpressionValue: different points); `Minecraft` (`tick` TAIL in both, independent; PermaLAN `stop` HEAD, Hopline `disconnect`/`setScreen` HEAD: different methods); `MinecraftServer` (accessors only, with distinct names, plus PermaLAN's stop/save hooks). No behaviour depends on injection order, so no mixin `priority` is set; PermaLAN changes Hopline's behaviour only through Hopline hooks.
+
+## 7. How iroh-relay 1.7.0 denies a rejected token
+
+Observed against the local iroh-relay 1.7.0 (token `localtest123`), probing a wrong token and no
+token with a raw WebSocket and with `RelayClient`: the WebSocket upgrade always succeeds (no HTTP
+401/403 on the handshake). The relay then sends a `Challenge` frame (type 0, 16 bytes), the client
+sends its signed `ClientAuth`, and the relay answers with an `AuthDenied` frame (type 3, reason
+"not authorized", bytes `03 0e "not authorized"`). It does not send a WebSocket close frame for
+this. `RelayClient` therefore treats an `AuthDenied` frame as terminal (`State.DENIED`, `onDenied`
+called once per connection attempt, no reconnect); an HTTP 401/403 on the upgrade is handled the
+same way defensively. The host marks that relay unhealthy for 30 minutes and restarts the relay
+once on a new home pick (at most twice per host session); the guest only logs it and falls back to
+the other session paths.
