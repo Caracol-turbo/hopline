@@ -40,6 +40,13 @@ internal object HoplinePlayers {
         JoinPolicy.applyOnlineMode(server, world.policy.onlineMode)
     }
 
+    /** Re-applies the active world's online-mode policy to [server] (e.g. after vanilla resets authentication). */
+    @JvmStatic
+    fun reapplyPolicy(server: MinecraftServer) {
+        val world = currentWorld ?: return
+        JoinPolicy.applyOnlineMode(server, world.policy.onlineMode)
+    }
+
     /** Records the players already online (the host, typically) in the identity registry. */
     @JvmStatic
     fun seedPlayersOnline(server: MinecraftServer) {

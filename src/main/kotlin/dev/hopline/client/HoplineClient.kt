@@ -107,6 +107,8 @@ object HoplineClient {
                 ownsPlayers = true
                 HoplinePlayers.seedPlayersOnline(server)
             }
+        } else {
+            HoplinePlayers.reapplyPolicy(server)
         }
         mc.show(InviteScreen(mc.currentScreen))
     }
@@ -131,6 +133,15 @@ object HoplineClient {
         } catch (e: Exception) {
             Hopline.LOG.warn("Hopline: players not activated: {}", e.message)
         }
+    }
+
+    /**
+     * Called from IntegratedServerMixin after IntegratedServer.initServer(): vanilla turns
+     * authentication back on there, so the world's online-mode policy has to be applied again.
+     */
+    @JvmStatic
+    fun onIntegratedServerStarted(server: IntegratedServer) {
+        HoplinePlayers.reapplyPolicy(server)
     }
 
     private fun levelIdOf(server: IntegratedServer): String? =
