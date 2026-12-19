@@ -5,6 +5,7 @@
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
     "ConnectionLogMixin",
+    "HoplineLoginProfileAccessor",
     "HoplineServerAccessor",
     "PongMixin",
     "ServerLoginListenerLogMixin",

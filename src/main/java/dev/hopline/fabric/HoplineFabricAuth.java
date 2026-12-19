@@ -73,8 +73,8 @@ import dev.hopline.auth.AuthAnswerPayload;
 import dev.hopline.auth.AuthChallengePayload;
 import dev.hopline.auth.AuthClient;
 import dev.hopline.auth.AuthHost;
+import dev.hopline.mixin.HoplineLoginProfileAccessor;
 import com.mojang.authlib.GameProfile;
-import java.lang.reflect.Field;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
@@ -89,29 +89,9 @@ import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 final class HoplineFabricAuth {
     private HoplineFabricAuth() {}
 
-    private static Field profileField;
-
-    // The connecting player's profile; the login listener has no public getter for it.
-    private static GameProfile profileOf(ServerLoginPacketListenerImpl handler) {
-        try {
-            if (profileField == null) {
-                for (Field f : ServerLoginPacketListenerImpl.class.getDeclaredFields()) {
-                    if (f.getType() == GameProfile.class) {
-                        f.setAccessible(true);
-                        profileField = f;
-                        break;
-                    }
-                }
-            }
-            return profileField == null ? null : (GameProfile) profileField.get(handler);
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
-    }
-
     static void register() {
         ServerLoginConnectionEvents.QUERY_START.register((handler, server, sender, synchronizer) -> {
-            GameProfile profile = profileOf(handler);
+            GameProfile profile = ((HoplineLoginProfileAccessor) handler).hopline$getProfile();
             if (profile == null) return;
             AuthChallengePayload challenge = AuthHost.INSTANCE.challengeFor(server, profile, server.isSingleplayerOwner(profile));
             if (challenge == null) return;
@@ -127,7 +107,7 @@ final class HoplineFabricAuth {
                 return;
             }
             AuthAnswerPayload answer = AuthAnswerPayload.read(buf);
-            GameProfile profile = profileOf(handler);
+            GameProfile profile = ((HoplineLoginProfileAccessor) handler).hopline$getProfile();
             Component reason = profile == null ? Component.translatable("hopline.auth.required") : AuthHost.INSTANCE.onAnswer(server, profile, answer);
             if (reason != null) handler.disconnect(reason);
         });
