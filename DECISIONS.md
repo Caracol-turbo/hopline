@@ -40,10 +40,9 @@ NeoForge `jarJar`), so players install one file. A composite build (`includeBuil
 remapping of included-build mods and Stonecutter's per-tree projects make it fragile, while plain
 Maven coordinates work the same locally, in CI and from a future public Maven repository.
 
-## 4. Kotlin, not pure Java
+## 4. Kotlin, not pure Java (user decision)
 
-The network engine (~6,000 lines) is Kotlin and well tested. A Java port would be a rewrite of
-security-sensitive code (KCP, SecureChannel, relay protocol) for one benefit: not requiring the Kotlin
-language adapter. Hopline keeps Kotlin and requires Fabric Language Kotlin / Kotlin for Forge, which
-PermaLAN players already have and which mod launchers install automatically as a listed dependency.
-Loader entrypoints and mixins are Java. Revisit if users report the adapter as a real obstacle.
+Decided by the user: keep things exactly as PermaLAN has them. Hopline stays in Kotlin (no Java
+rewrite), the Kotlin runtime is not bundled or relocated, and Fabric Language Kotlin (Fabric) / Kotlin
+for Forge (NeoForge) are required dependencies that players install, as with PermaLAN. Loader
+entrypoints and mixins are Java.

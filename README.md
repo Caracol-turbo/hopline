@@ -1,0 +1,92 @@
+[Español](README.es.md)
+
+<p align="center"><img src="src/main/resources/assets/hopline/icon.png" width="96" alt="Hopline logo"></p>
+
+# Hopline
+
+> Play your singleplayer world with friends in one click. No accounts, no port forwarding, no cloud.
+
+## How it works (players)
+
+1. The host opens their singleplayer world and presses **Esc → "Invite friends"** (or types `/hopline invite`). The mod copies an invite code that starts with `hop1:`.
+2. The friend opens **Multiplayer → Direct Connection** (or **Add Server**), pastes the code and joins.
+3. The world is only reachable while the host is playing.
+
+The invite code is masked (shown as stars) in text boxes; a **Show/Hide** button reveals it.
+
+## Connection methods
+
+Hopline tries these automatically, fastest first:
+
+| # | Method | How it connects |
+|---|---|---|
+| 1 | **Same network (LAN)** | Direct connection when host and friend are on the same local network. |
+| 2 | **Router port mapping (UPnP)** | Opens a port on the host's router; also opens the Simple Voice Chat UDP port. |
+| 3 | **Direct peer-to-peer** | UDP hole punching (STUN) with KCP reliable transport and an end-to-end encrypted SecureChannel. |
+| 4 | **Encrypted relay fallback** | Relays compatible with iroh, used when no direct path opens. |
+
+Join requests travel through the relay and ntfy.sh; no account and no server of ours is needed.
+
+## Features
+
+- **Simple Voice Chat** works over the P2P link.
+- **Live `/ping`**: the `/ping`, `/ping <player>` and `/ping all` commands measure real round-trip time.
+- **Mod conflict warnings**: warns about mods that conflict with LAN hosting (for example, other LAN or tunnel mods).
+- **Fabric and NeoForge**.
+
+## Supported versions
+
+| Minecraft | Fabric | NeoForge |
+|---|---|---|
+| 1.20.1 | Yes | — |
+| 1.21.1 | Yes | Yes |
+| 1.21.11 | Yes | Yes |
+| 26.1.2 | Yes | Yes |
+| 26.2 | Yes | Yes |
+| 26.3 | Yes | Yes |
+| 26.4.1 | Yes | — |
+
+- **Requirements**: Fabric API and Fabric Language Kotlin on Fabric; Kotlin for Forge on NeoForge.
+- **Client-side only**: only the players need the mod; it works with the vanilla integrated server.
+
+## Privacy & security
+
+- **An invite code lets anyone who has it try to join** while you host: share it only with friends.
+- **Traffic is encrypted end to end.**
+- **Public relays and ntfy only see encrypted data.**
+- **No telemetry.**
+
+## Hopline and PermaLAN
+
+[PermaLAN](https://github.com/Gnevoo/permalan) builds on Hopline to make worlds permanent: the world is stored in the players' own cloud and hosted by whoever is playing. PermaLAN bundles Hopline, so PermaLAN players install one file. Use Hopline alone when you only want to play together while the host is online.
+
+## For developers
+
+Build with **JDK 25**: `./gradlew build` (all versions) or `./gradlew :1.21.1-fabric:build` (one version). Multi-version support comes from Stonecutter (see [DECISIONS.md](DECISIONS.md)).
+
+Maven artifacts: `./gradlew publishToMavenLocal` publishes `dev.hopline:hopline-<loader>-<mc>:<version>` (for example `dev.hopline:hopline-fabric-1.21.1:1.0.0`). Mods can depend on it and nest it (Fabric `include`, NeoForge `jarJar`).
+
+Developer system properties:
+
+| Property (example) | Effect |
+|---|---|
+| `-Dhopline.transports=upnp,p2p` | A joining guest only tries these transport types. |
+| `-Dhopline.host.transports=p2p` | A host only publishes these transport types. |
+| `-Dhopline.ntfy.base=<url>` | Use your own ntfy server for P2P signaling. |
+| `-Dhopline.relays=<url,url\|off>` | Use your own iroh relays (comma-separated); `off` turns the relay off. |
+| `-Dhopline.relay.token=<token>` | Access token for a relay that requires one. |
+| `-Dhopline.p2p.relayOnly=true` | A joining player skips every direct path and plays through the relay (for testing). |
+
+Live relay tests run with the environment variable `HOPLINE_LIVE_RELAY=1` (optional `HOPLINE_LIVE_RELAY_URL`).
+
+## Credits
+
+- **iroh relay protocol** — n0, inc. (MIT/Apache-2.0)
+- **BLAKE3 reference** (CC0/Apache-2.0)
+- **P2PClient ideas** — Tyuanfang
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
+
+## License
+
+MIT © Gnevoo (see [LICENSE](LICENSE)).

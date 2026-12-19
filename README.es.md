@@ -1,0 +1,92 @@
+[English](README.md)
+
+<p align="center"><img src="src/main/resources/assets/hopline/icon.png" width="96" alt="Logo de Hopline"></p>
+
+# Hopline
+
+> Juega con tus amigos en tu mundo de un jugador con un solo clic. Sin cuentas, sin reenvío de puertos, sin nube.
+
+## Cómo funciona (jugadores)
+
+1. El anfitrión abre su mundo de un jugador y pulsa **Esc → «Invitar amigos»** (o escribe `/hopline invite`). El mod copia un código de invitación que empieza por `hop1:`.
+2. El amigo abre **Multijugador → Conexión directa** (o **Añadir servidor**), pega el código y se une.
+3. El mundo solo es accesible mientras el anfitrión está jugando.
+
+El código de invitación aparece oculto (como asteriscos) en las cajas de texto; un botón **Mostrar/Ocultar** lo revela.
+
+## Métodos de conexión
+
+Hopline los prueba automáticamente, del más rápido al más lento:
+
+| # | Método | Cómo conecta |
+|---|---|---|
+| 1 | **Misma red (LAN)** | Conexión directa cuando el anfitrión y el amigo están en la misma red local. |
+| 2 | **Redirección de puertos del router (UPnP)** | Abre un puerto en el router del anfitrión; también abre el puerto UDP de Simple Voice Chat. |
+| 3 | **Peer-to-peer directo** | UDP hole punching (STUN) con transporte fiable KCP y SecureChannel cifrado de extremo a extremo. |
+| 4 | **Relay cifrado como alternativa** | Relés compatibles con iroh, que se usan cuando no se abre ninguna ruta directa. |
+
+Las solicitudes de unión viajan por el relay y por ntfy.sh; no hace falta ninguna cuenta ni ningún servidor nuestro.
+
+## Características
+
+- **Simple Voice Chat** funciona sobre el enlace P2P.
+- **`/ping` en directo**: los comandos `/ping`, `/ping <jugador>` y `/ping all` miden el tiempo de ida y vuelta real.
+- **Avisos de conflictos entre mods**: avisa de mods que entran en conflicto con alojar en LAN (por ejemplo, otros mods de LAN o de túneles).
+- **Fabric y NeoForge**.
+
+## Versiones compatibles
+
+| Minecraft | Fabric | NeoForge |
+|---|---|---|
+| 1.20.1 | Sí | — |
+| 1.21.1 | Sí | Sí |
+| 1.21.11 | Sí | Sí |
+| 26.1.2 | Sí | Sí |
+| 26.2 | Sí | Sí |
+| 26.3 | Sí | Sí |
+| 26.4.1 | Sí | — |
+
+- **Requisitos**: Fabric API y Fabric Language Kotlin en Fabric; Kotlin for Forge en NeoForge.
+- **Solo en el cliente**: solo lo necesitan los jugadores; funciona con el servidor integrado de vanilla.
+
+## Privacidad y seguridad
+
+- **Un código de invitación permite a cualquiera que lo tenga intentar unirse** mientras alojas el mundo: compártelo solo con amigos.
+- **El tráfico va cifrado de extremo a extremo.**
+- **Los relays públicos y ntfy solo ven datos cifrados.**
+- **Sin telemetría.**
+
+## Hopline y PermaLAN
+
+[PermaLAN](https://github.com/Gnevoo/permalan) se construye sobre Hopline para hacer los mundos permanentes: el mundo se guarda en la nube de los propios jugadores y lo aloja quien esté jugando. PermaLAN incluye Hopline, así que los jugadores de PermaLAN instalan un solo archivo. Usa Hopline por separado cuando solo quieras jugar juntos mientras el anfitrión está en línea.
+
+## Para desarrolladores
+
+Compila con **JDK 25**: `./gradlew build` (todas las versiones) o `./gradlew :1.21.1-fabric:build` (una sola). La compatibilidad multiversión la aporta Stonecutter (ver [DECISIONS.md](DECISIONS.md)).
+
+Artefactos Maven: `./gradlew publishToMavenLocal` publica `dev.hopline:hopline-<loader>-<mc>:<version>` (por ejemplo `dev.hopline:hopline-fabric-1.21.1:1.0.0`). Los mods pueden depender de él e incrustarlo (Fabric `include`, NeoForge `jarJar`).
+
+Propiedades de sistema para desarrolladores:
+
+| Propiedad (ejemplo) | Efecto |
+|---|---|
+| `-Dhopline.transports=upnp,p2p` | Un invitado solo prueba estos tipos de transporte. |
+| `-Dhopline.host.transports=p2p` | Un anfitrión solo publica estos tipos de transporte. |
+| `-Dhopline.ntfy.base=<url>` | Usa tu propio servidor ntfy para la señalización P2P. |
+| `-Dhopline.relays=<url,url\|off>` | Usa tus propios relays iroh (separados por comas); `off` desactiva el relay. |
+| `-Dhopline.relay.token=<token>` | Token de acceso para un relay que lo requiera. |
+| `-Dhopline.p2p.relayOnly=true` | Un jugador que se une se salta todas las rutas directas y juega a través del relay (para pruebas). |
+
+Las pruebas en vivo de los relays se ejecutan con la variable de entorno `HOPLINE_LIVE_RELAY=1` (opcional `HOPLINE_LIVE_RELAY_URL`).
+
+## Créditos
+
+- **Protocolo de relay de iroh** — n0, inc. (MIT/Apache-2.0)
+- **Referencia de BLAKE3** (CC0/Apache-2.0)
+- **Ideas de P2PClient** — Tyuanfang
+
+Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) para ver las licencias completas.
+
+## Licencia
+
+MIT © Gnevoo (ver [LICENSE](LICENSE)).
