@@ -65,6 +65,10 @@ internal class RelayClient(
     private var generation = 0
     private var sendChain: CompletableFuture<*> = CompletableFuture.completedFuture(null)
     private val queued = AtomicInteger()
+    /** Rejected sends counted for the once-per-10-s warning (guarded by [lock]). */
+    private var rejectedSends = 0
+    private var rejectWarnAtMillis = 0L
+    private var rejectWarnLogged = false
     private var reconnectDelayMillis = MIN_BACKOFF_MILLIS
     private var pingTask: ScheduledFuture<*>? = null
     private var pingDeadline: ScheduledFuture<*>? = null
@@ -293,7 +297,23 @@ internal class RelayClient(
         synchronized(lock) {
             val ws = socket ?: return false
             if (!handshake && state != State.CONNECTED && state != State.RATE_LIMITED) return false
-            if (queued.get() >= MAX_QUEUED_SENDS) return false
+            if (queued.get() >= MAX_QUEUED_SENDS) {
+                rejectedSends++
+                val now = System.currentTimeMillis()
+                if (!rejectWarnLogged || now - rejectWarnAtMillis >= REJECT_WARN_INTERVAL_MILLIS) {
+                    Hopline.LOG.warn(
+                        "Relay {}: queue full ({} frames), rejected {} sends in the last {} s",
+                        host(),
+                        MAX_QUEUED_SENDS,
+                        rejectedSends,
+                        REJECT_WARN_INTERVAL_MILLIS / 1000,
+                    )
+                    rejectedSends = 0
+                    rejectWarnLogged = true
+                    rejectWarnAtMillis = now
+                }
+                return false
+            }
             queued.incrementAndGet()
             // java.net.http.WebSocket allows one outstanding send: chain them.
             sendChain = sendChain
@@ -377,7 +397,8 @@ internal class RelayClient(
         const val HANDSHAKE_TIMEOUT_MILLIS = 10_000L
         const val MIN_BACKOFF_MILLIS = 500L
         const val MAX_BACKOFF_MILLIS = 30_000L
-        const val MAX_QUEUED_SENDS = 512
+        const val MAX_QUEUED_SENDS = 2048
+        private const val REJECT_WARN_INTERVAL_MILLIS = 10_000L
 
         private val SHARED_HTTP: HttpClient by lazy { HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build() }
 

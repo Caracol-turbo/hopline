@@ -9,21 +9,21 @@ class RelayRateControlTest {
     private val control = RelayRateControl { now }
 
     @Test
-    fun `halves down to 0_25 and never below`() {
+    fun `halves down to 0_75 and never below`() {
         assertEquals(1.0, control.factor(), 1e-9)
 
         control.onLimited(true)
-        assertEquals(0.5, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9, "0.5 halved is below the 0.75 floor, so the first signal lands on it")
 
         control.onLimited(true)
-        assertEquals(0.25, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9, "repeated limited signals must not go below the floor")
 
         now = 5_000L
         control.onLimited(true)
-        assertEquals(0.25, control.factor(), 1e-9, "repeated limited signals must not go below the floor")
+        assertEquals(0.75, control.factor(), 1e-9, "repeated limited signals must not go below the floor")
 
         repeat(5) { control.onLimited(true) }
-        assertEquals(0.25, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9)
     }
 
     @Test
@@ -32,40 +32,40 @@ class RelayRateControlTest {
         control.onLimited(true)
         now = 60_000L
         control.tick()
-        assertEquals(0.25, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9)
     }
 
     @Test
     fun `recovers additively after 2 s without limiting`() {
         control.onLimited(true)
         control.onLimited(true)
-        assertEquals(0.25, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9)
 
         now = 10_000L
         control.onLimited(false)
-        assertEquals(0.25, control.factor(), 1e-9, "clearing starts recovery, it does not jump")
+        assertEquals(0.75, control.factor(), 1e-9, "clearing starts recovery, it does not jump")
 
         // Within the 2 s delay nothing changes.
         now = 11_999L
         control.tick()
-        assertEquals(0.25, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9)
 
         // At the 2 s mark the clock starts; one second later +0.05.
         now = 12_000L
         control.tick()
-        assertEquals(0.25, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9)
 
         now = 13_000L
         control.tick()
-        assertEquals(0.30, control.factor(), 1e-9)
+        assertEquals(0.80, control.factor(), 1e-9)
 
-        // +0.05 per second: after 10 s of recovery the factor is 0.25 + 0.50 = 0.75.
-        now = 22_000L
+        // +0.05 per second: 4 s after the 2 s mark the factor is 0.75 + 0.20 = 0.95.
+        now = 16_000L
         control.tick()
-        assertEquals(0.75, control.factor(), 1e-9)
+        assertEquals(0.95, control.factor(), 1e-9)
 
-        // 15 s of recovery brings it back to 1.0, and it stays capped there.
-        now = 27_000L
+        // 5 s of recovery brings it back to 1.0, and it stays capped there.
+        now = 17_000L
         control.tick()
         assertEquals(1.0, control.factor(), 1e-9)
 
@@ -88,8 +88,8 @@ class RelayRateControlTest {
             control.tick()
             t += 1L
         }
-        // 4 s of recovery after the 2 s delay: 0.25 + 4 * 0.05 = 0.45.
-        assertEquals(0.45, control.factor(), 1e-6)
+        // 4 s of recovery after the 2 s delay: 0.75 + 4 * 0.05 = 0.95.
+        assertEquals(0.95, control.factor(), 1e-6)
     }
 
     @Test
@@ -100,20 +100,20 @@ class RelayRateControlTest {
         control.onLimited(false)
         now = 5_000L
         control.tick()
-        // 0.25 + 0.10 = 0.35 after 2 s of recovery.
-        assertEquals(0.35, control.factor(), 1e-9)
+        // 0.75 + 0.10 = 0.85 after 2 s of recovery.
+        assertEquals(0.85, control.factor(), 1e-9)
 
         control.onLimited(true)
-        assertEquals(0.25, control.factor(), 1e-9, "0.35 halved is 0.175, clamped to the 0.25 floor")
+        assertEquals(0.75, control.factor(), 1e-9, "0.85 halved is 0.425, clamped to the 0.75 floor")
 
         now = 10_000L
         control.onLimited(false)
         now = 11_999L
         control.tick()
-        assertEquals(0.25, control.factor(), 1e-9)
+        assertEquals(0.75, control.factor(), 1e-9)
         now = 13_000L
         control.tick()
-        assertEquals(0.30, control.factor(), 1e-9)
+        assertEquals(0.80, control.factor(), 1e-9)
     }
 
     @Test

@@ -139,6 +139,11 @@ internal class P2pEngine {
     private val relayRate = RelayRateControl { System.currentTimeMillis() }
     private val relayLimited = AtomicBoolean(false)
 
+    /** Hard-cap drops of bulk relay datagrams, for the once-per-10-s warning. */
+    private var relayDroppedSinceWarn = 0
+    private var relayDropWarnLogged = false
+    private var relayDropWarnAtMs = 0L
+
     /** The relay started or stopped reporting rate limiting (from RelayClient state transitions). */
     fun onRelayLimited(limited: Boolean) {
         relayRate.onLimited(limited)
@@ -745,6 +750,8 @@ internal class P2pEngine {
         for (stream in session.streams.values) {
             if (stream.sendWindow != sendWindow) {
                 stream.kcp.wndsize(sendWindow, DEFAULT_SEND_WINDOW)
+                // Over the relay a long backlog must not kill the stream: allow more retransmits.
+                stream.kcp.deadLink = if (sendWindow == RELAY_SEND_WINDOW) RELAY_DEAD_LINK else Kcp.IKCP_DEADLINK
                 stream.sendWindow = sendWindow
                 stream.inboundLimit = if (sendWindow == RELAY_SEND_WINDOW) RELAY_INBOUND_BYTES else Long.MAX_VALUE
             }
@@ -763,7 +770,10 @@ internal class P2pEngine {
 
             var newlyQueued = false
             val maxWaitSnd = if (stream.sendWindow == RELAY_SEND_WINDOW) RELAY_SEND_WINDOW else MAX_KCP_WAIT_SND
-            while (!stream.localEofSent && stream.kcp.waitSnd() < maxWaitSnd) {
+            // While the relay bulk queue is backed up, leave the game's data in the TCP reader:
+            // its hold limit then slows Minecraft instead of KCP datagrams being dropped.
+            val relayBackpressure = session.backpressure.active
+            while (!stream.localEofSent && stream.kcp.waitSnd() < maxWaitSnd && !relayBackpressure) {
                 val chunk = stream.inboundFromTcp.poll() ?: break
                 stream.inboundBytes.addAndGet(-chunk.size.toLong())
                 if (chunk.isEmpty()) {
@@ -964,15 +974,22 @@ internal class P2pEngine {
         if (isRelay(target)) {
             // Public relays throttle a client above ~128 KB/s by slowing down (not dropping): pace
             // our sends below that instead of overflowing the relay queue.
-            // Keep the queue short: a long one delays everything behind it (game packets, acks,
-            // voice) by seconds. KCP resends what is dropped here, at the pace the relay allows.
+            // Game data is never dropped while the bulk queue has room: a backed-up queue sets
+            // backpressure and the stream pump leaves the data in the TCP reader (see tickStreams).
+            // Only the hard cap drops a datagram, with a WARN once per 10 s.
             if (bytes.size <= RELAY_PRIORITY_MAX_SIZE) {
                 if (session.relayPriority.size >= RELAY_QUEUE_MAX) return
                 session.relayPriority.addLast(target to bytes)
             } else {
-                if (session.relayQueueBytes + bytes.size > RELAY_QUEUE_MAX_BYTES) return
+                if (session.relayQueueBytes + bytes.size > RELAY_QUEUE_MAX_BYTES) {
+                    // Hard cap only: never drop game data while the queue has room (backpressure
+                    // holds the TCP reader instead); warn once per 10 s with the count.
+                    recordRelayDrop(monotonicMs())
+                    return
+                }
                 session.relayQueue.addLast(target to bytes)
                 session.relayQueueBytes += bytes.size
+                session.backpressure.onQueued(bytes.size.toLong())
             }
             flushRelay(session, System.nanoTime())
             return
@@ -983,6 +1000,22 @@ internal class P2pEngine {
                 session.bytesOut += sent
             }
         } catch (_: Exception) {
+        }
+    }
+
+    /** Counts a bulk relay datagram dropped at the hard cap; warns at most once per 10 s. */
+    private fun recordRelayDrop(nowMs: Long) {
+        relayDroppedSinceWarn++
+        if (!relayDropWarnLogged || nowMs - relayDropWarnAtMs >= RELAY_DROP_WARN_INTERVAL_MS) {
+            Hopline.LOG.warn(
+                "Relay bulk queue over {} KB: dropped {} datagrams in the last {} s",
+                RELAY_QUEUE_MAX_BYTES / 1024,
+                relayDroppedSinceWarn,
+                RELAY_DROP_WARN_INTERVAL_MS / 1000,
+            )
+            relayDroppedSinceWarn = 0
+            relayDropWarnLogged = true
+            relayDropWarnAtMs = nowMs
         }
     }
 
@@ -1005,7 +1038,10 @@ internal class P2pEngine {
             val next = queue.firstOrNull() ?: break
             if (session.relayTokens < next.second.size) break
             val (target, bytes) = queue.removeFirst()
-            if (queue === session.relayQueue) session.relayQueueBytes -= bytes.size
+            if (queue === session.relayQueue) {
+                session.relayQueueBytes -= bytes.size
+                session.backpressure.onDrained(bytes.size.toLong())
+            }
             session.relayTokens -= bytes.size
             val peer = relayPeerByAddr[target] ?: continue
             if (relaySender?.invoke(peer, bytes) == true) session.bytesOut += bytes.size
@@ -1132,6 +1168,8 @@ internal class P2pEngine {
         /** Small packets (acknowledgements, keepalives, voice) that go ahead of bulk data. */
         val relayPriority = ArrayDeque<Pair<InetSocketAddress, ByteArray>>()
         var relayQueueBytes: Int = 0
+        /** Hysteresis over the bulk queue: while active, game data waits in the TCP reader. */
+        val backpressure = RelayBackpressure(RELAY_QUEUE_HIGH_WATER_BYTES, RELAY_QUEUE_LOW_WATER_BYTES)
         var relayTokens: Double = RELAY_BURST_BYTES.toDouble()
         var relayTokensAtNs: Long = System.nanoTime()
         var nextProbeCounter: Long = 1L
@@ -1240,7 +1278,12 @@ internal class P2pEngine {
         // Over the relay (~100 KB/s) every buffered KB is ~10 ms of delay for whatever comes next:
         // keep game data waiting in the reader, KCP and the pacer to ~0.4 s in all.
         private const val RELAY_SEND_WINDOW = 16
-        private const val RELAY_QUEUE_MAX_BYTES = 24 * 1024
+        /** Bulk relay queue hard cap; below [RELAY_QUEUE_LOW_WATER_BYTES] feeding resumes. */
+        private const val RELAY_QUEUE_MAX_BYTES = 256 * 1024
+        private const val RELAY_QUEUE_HIGH_WATER_BYTES = 192L * 1024
+        private const val RELAY_QUEUE_LOW_WATER_BYTES = 64L * 1024
+        private const val RELAY_DROP_WARN_INTERVAL_MS = 10_000L
+        private const val RELAY_DEAD_LINK = 60
         private const val RELAY_INBOUND_BYTES = 8L * 1024
         private const val RELAY_PRIORITY_MAX_SIZE = 320
         private const val DEFAULT_SEND_WINDOW = 256

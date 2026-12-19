@@ -4,7 +4,9 @@ package dev.hopline.p2p
  * Rate factor for the relay pacer: 1.0 normally. Each time the relay reports rate limiting the factor
  * is halved, down to [RELAY_RATE_MIN_FACTOR]; once the relay clears, [tick] recovers it additively:
  * after [RELAY_RATE_RECOVERY_DELAY_MS] without limiting, +[RELAY_RATE_RECOVERY_PER_SEC] per second
- * back up to 1.0.
+ * back up to 1.0. The 0.75 floor keeps the pacer at 75 KB/s: the base 100 KB/s is already below the
+ * relay's ~128 KB/s trigger, and the relay slows (never drops) above it, so deeper cuts only starve
+ * the ordered stream.
  */
 internal class RelayRateControl(
     private val nowMillis: () -> Long,
@@ -62,7 +64,7 @@ internal class RelayRateControl(
     }
 
     companion object {
-        const val RELAY_RATE_MIN_FACTOR = 0.25
+        const val RELAY_RATE_MIN_FACTOR = 0.75
         const val RELAY_RATE_BACKOFF = 0.5
         const val RELAY_RATE_RECOVERY_DELAY_MS = 2_000L
         const val RELAY_RATE_RECOVERY_PER_SEC = 0.05
