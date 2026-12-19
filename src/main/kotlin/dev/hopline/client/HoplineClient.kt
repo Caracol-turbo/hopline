@@ -1,0 +1,85 @@
+package dev.hopline.client
+
+import dev.hopline.Hopline
+import dev.hopline.HoplineHooks
+import dev.hopline.client.ui.InviteScreen
+import dev.hopline.compat.chatMessage
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.publishLan
+import dev.hopline.compat.show
+import dev.hopline.host.HoplineHost
+import dev.hopline.invite.InviteSchemes
+import dev.hopline.join.ActiveTunnel
+import net.minecraft.client.Minecraft
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.Component
+import net.minecraft.util.HttpUtil
+import net.minecraft.world.level.storage.LevelResource
+import java.nio.file.Files
+
+/** Client side of Hopline: the invite flow for the host and housekeeping every tick. */
+object HoplineClient {
+    @JvmStatic
+    fun init() {
+        InviteSchemes.register(HopScheme)
+    }
+
+    @JvmStatic
+    fun tick(mc: Minecraft) {
+        ActiveTunnel.tick(mc.level != null)
+        // Stop sharing when the shared world is closed.
+        val session = HoplineHost.current()
+        if (session != null && mc.singleplayerServer !== session.server) {
+            HoplineHost.stop()
+        }
+    }
+
+    /** True when the pause menu should show "Invite friends" (singleplayer world, not shared elsewhere). */
+    @JvmStatic
+    fun canInvite(mc: Minecraft): Boolean {
+        val server = mc.singleplayerServer ?: return false
+        return !HoplineHooks.inviteHandledElsewhere(server)
+    }
+
+    /** Opens the world to LAN if needed, starts sharing it and shows the invite screen. */
+    @JvmStatic
+    fun invite(mc: Minecraft) {
+        val server: IntegratedServer = mc.singleplayerServer ?: run {
+            mc.chatMessage(Component.translatable("hopline.invite.singleplayer_only"))
+            return
+        }
+        if (HoplineHooks.inviteHandledElsewhere(server)) {
+            mc.chatMessage(Component.translatable("hopline.invite.elsewhere"))
+            return
+        }
+        if (!server.isPublished) {
+            HoplineHooks.openingLanForInvite = true
+            val ok = try {
+                publishLan(server, server.defaultGameType, false, HttpUtil.getAvailablePort())
+            } catch (e: Exception) {
+                Hopline.LOG.warn("Hopline: could not open the world to LAN: {}", e.message)
+                false
+            } finally {
+                HoplineHooks.openingLanForInvite = false
+            }
+            if (!ok) {
+                mc.chatMessage(Component.translatable("hopline.invite.lan_failed"))
+                return
+            }
+        }
+        val keyDir = mc.gameDirectory.toPath().resolve(Hopline.MOD_ID)
+        try {
+            Files.createDirectories(keyDir)
+        } catch (e: Exception) {
+            Hopline.LOG.warn("Hopline: could not create {}: {}", keyDir, e.message)
+        }
+        HoplineHost.start(
+            server = server,
+            worldName = server.worldData.levelName,
+            worldDir = server.getWorldPath(LevelResource.ROOT),
+            port = server.port,
+            keyDir = keyDir,
+        )
+        mc.show(InviteScreen(mc.currentScreen))
+    }
+}
