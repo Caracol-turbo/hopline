@@ -124,20 +124,20 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
             return
         }
         guiGraphics.drawCenteredString(font, Component.literal(s.worldName), cx, y, MUTED)
-        y += 20
+        y += 16
         val code = s.inviteCode()
         val shown = when {
             code == null -> Component.translatable("hopline.invite.preparing")
             else -> Component.literal(InviteFields.maskedInvite(code.take(MAX_SHOWN), 0, code) + if (code.length > MAX_SHOWN) "…" else "")
         }
         guiGraphics.drawCenteredString(font, shown, cx, y, TEXT)
-        y += 14
+        y += 12
         if (code != null && code == copiedCode) {
             guiGraphics.drawCenteredString(font, Component.translatable("hopline.invite.copied"), cx, y, GOOD)
         } else if (code != null && copiedCode != null) {
             guiGraphics.drawCenteredString(font, Component.translatable("hopline.invite.changed"), cx, y, AMBER)
         }
-        y += 22
+        y += 18
         val t = s.transports()
         val lan = t.any { it.type == "lan" || it.type == "tailscale" }
         val upnp = t.any { it.type == "upnp" }
@@ -181,7 +181,12 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
 
         // Layout (GUI pixels). Base content starts at y = 30; the update notice sits at y = 6 with
         // its buttons at y = 17..37, so with the notice everything shifts down by 10 px (3 px gap
-        // below the buttons). At 854x480 scaled by 2 (427x240 GUI) the shifted bottom row ends at 218.
+        // below the buttons). Text lines (font height 9): title, world (+16), code (+16), copied
+        // (+12), 3 transport lines (+18, then +12 each), gap 8, how (+12), online (+12). The
+        // "Non-premium friends" button is at height - 76 + shift (20 tall, 4 px above the bottom
+        // row at height - 52 + shift). With the notice, text ends at y = 167, the button spans
+        // 174..194 and the bottom row 198..218, so at 854x480 scaled by 2 (427x240 GUI) nothing
+        // overlaps; at 1080p the bottom rows stay anchored to the bottom.
         const val CONTENT_Y = 30
         const val NOTICE_SHIFT = 10
         const val NOTICE_TEXT_Y = 6
