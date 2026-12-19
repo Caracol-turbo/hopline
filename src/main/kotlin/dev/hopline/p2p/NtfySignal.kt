@@ -1,6 +1,7 @@
 package dev.hopline.p2p
 
 import com.google.gson.JsonParser
+import dev.hopline.DevFlags
 import dev.hopline.Hopline
 import dev.hopline.compat.WireCompat
 import dev.hopline.util.Hashing
@@ -16,6 +17,7 @@ import java.util.stream.Stream
 import kotlin.math.min
 
 private const val NTFY_BASE_PROPERTY = "hopline.ntfy.base"
+private const val NTFY_BASE_LEGACY_PROPERTY = "permalan.ntfy.base"
 private const val NTFY_DEFAULT_BASE = "https://ntfy.sh"
 private const val CONNECT_TIMEOUT_SECONDS = 5L
 private const val PUBLISH_TIMEOUT_SECONDS = 5L
@@ -28,7 +30,7 @@ private val httpClient: HttpClient = HttpClient.newBuilder()
     .build()
 
 private fun ntfyBase(): String =
-    System.getProperty(NTFY_BASE_PROPERTY, NTFY_DEFAULT_BASE).trimEnd('/')
+    (DevFlags.prop(NTFY_BASE_PROPERTY, NTFY_BASE_LEGACY_PROPERTY) ?: NTFY_DEFAULT_BASE).trimEnd('/')
 
 private fun closeQuietly(stream: Stream<String>) {
     try {

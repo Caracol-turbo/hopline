@@ -88,6 +88,8 @@ Developer system properties:
 | `-Dhopline.relay.token=<token>` | Access token for the relays given in `hopline.relays` (sent only to them). |
 | `-Dhopline.p2p.relayOnly=true` | A joining player skips every direct path and plays through the relay (for testing). |
 
+The old PermaLAN 1.2.x names (`-Dpermalan.transports`, `-Dpermalan.host.transports`, `-Dpermalan.ntfy.base`) still work when the matching `hopline.*` property is unset, with a deprecation warning.
+
 Live relay tests run with the environment variable `HOPLINE_LIVE_RELAY=1` (optional `HOPLINE_LIVE_RELAY_URL`).
 
 ## Credits
