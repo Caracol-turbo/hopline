@@ -9,11 +9,13 @@
     "ServerLoginRemapMixin"
   ],
   "client": [
+    "ClientDisconnectMixin",
     "ClientTickMixin",
     "ConnectScreenMixin",
     "DirectJoinServerScreenMixin",
     "EditBoxMixin",
     "EditServerScreenMixin",
+    "HoplineDisconnectedScreenAccessor",
     "JoinMultiplayerScreenMixin",
     "PauseScreenMixin",
     "ServerAddressMixin",

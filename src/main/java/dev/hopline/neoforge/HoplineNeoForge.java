@@ -18,6 +18,7 @@ public class HoplineNeoForge {
             .map(mod -> mod.getModId() + "@" + mod.getVersion())
             .toList());
         Hopline.init("neoforge");
+        HoplineNeoForgeAuth.register(eventBus);
         HoplineClient.init();
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.RegisterCommandsEvent event) -> dev.hopline.commands.PingCommand.INSTANCE.register(event.getDispatcher()));
