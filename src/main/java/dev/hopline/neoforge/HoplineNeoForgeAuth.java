@@ -45,7 +45,8 @@ final class HoplineNeoForgeAuth {
     private static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         event.registrar(Hopline.MOD_ID).optional()
             .configurationToClient(AuthChallengePayload.TYPE, AuthChallengePayload.STREAM_CODEC, HoplineNeoForgeAuth::onChallenge)
-            .configurationToServer(AuthAnswerPayload.TYPE, AuthAnswerPayload.STREAM_CODEC, HoplineNeoForgeAuth::onAnswer);
+            .configurationToServer(AuthAnswerPayload.TYPE, AuthAnswerPayload.STREAM_CODEC, HoplineNeoForgeAuth::onAnswer)
+            .playToClient(dev.hopline.skins.SkinPayload.TYPE, dev.hopline.skins.SkinPayload.STREAM_CODEC, (p, ctx) -> dev.hopline.skins.SkinCache.INSTANCE.apply(p));
     }
 
     private static void onRegisterTasks(RegisterConfigurationTasksEvent event) {

@@ -28,6 +28,21 @@ public class HoplineFabric implements ClientModInitializer {
                     }))
             )
         );
-        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dev.hopline.commands.PingCommand.INSTANCE.register(dispatcher));
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dev.hopline.commands.PingCommand.INSTANCE.register(dispatcher);
+            dev.hopline.skins.SkinCommand.INSTANCE.register(dispatcher);
+        });
+        //? if >=1.20.5 {
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C().register(
+            dev.hopline.skins.SkinPayload.TYPE, dev.hopline.skins.SkinPayload.STREAM_CODEC);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
+            dev.hopline.skins.SkinPayload.TYPE, (p, ctx) -> dev.hopline.skins.SkinCache.INSTANCE.apply(p));
+        //?} else {
+        /*net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
+            dev.hopline.skins.SkinPayload.ID, (client, handler, buf, sender) -> {
+                dev.hopline.skins.SkinPayload p = dev.hopline.skins.SkinPayload.read(buf);
+                client.execute(() -> dev.hopline.skins.SkinCache.INSTANCE.apply(p));
+            });
+        *///?}
     }
 }

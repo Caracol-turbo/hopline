@@ -1,6 +1,7 @@
 package dev.hopline.mixin;
 
 import dev.hopline.auth.AuthClient;
+import dev.hopline.skins.SkinCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -18,6 +19,7 @@ public abstract class ClientDisconnectMixin {
     //? if >=1.20.5 {
     @Inject(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V", at = @At("HEAD"))
     private void hopline$onClientDisconnect(Screen nextScreen, boolean keepResourcePacks, CallbackInfo ci) {
+        SkinCache.INSTANCE.clear();
         if (nextScreen instanceof DisconnectedScreen) {
             DisconnectionDetails details = ((HoplineDisconnectedScreenAccessor) nextScreen).hopline$details();
             if (details.reason().getContents() instanceof TranslatableContents contents
@@ -30,6 +32,7 @@ public abstract class ClientDisconnectMixin {
     /*// Before 1.20.5 leaving the server shows the disconnect screen through setScreen.
     @Inject(method = "setScreen", at = @At("HEAD"))
     private void hopline$onDisconnectedScreen(Screen screen, CallbackInfo ci) {
+        SkinCache.INSTANCE.clear();
         if (screen instanceof DisconnectedScreen
                 && ((HoplineDisconnectedScreenAccessor) screen).hopline$reason().getContents() instanceof TranslatableContents contents
                 && "hopline.auth.failed".equals(contents.getKey())) {

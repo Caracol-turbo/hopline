@@ -18,6 +18,8 @@
     "HoplineDisconnectedScreenAccessor",
     "JoinMultiplayerScreenMixin",
     "PauseScreenMixin",
+    "PlayerInfoSkinMixin",
+    "PlayerListMixin",
     "ServerAddressMixin",
     "ServerListMixin",
     "ServerStatusPingerMixin"
