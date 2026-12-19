@@ -1,11 +1,14 @@
 package dev.hopline.client.ui
 
+import dev.hopline.client.HoplineClient
 import dev.hopline.client.InviteFields
 import dev.hopline.compat.show
 import dev.hopline.host.HoplineHost
+import dev.hopline.players.HoplinePlayers
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
@@ -27,7 +30,28 @@ class InviteScreen(private val parent: Screen?) : HoplineScreen(Component.transl
         }.bounds(cx - 50, height - 52, 100, 20).build())
         addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
             .bounds(cx + 54, height - 52, 100, 20).build())
+        val world = HoplinePlayers.current()
+        if (world != null && HoplineClient.ownsPlayers()) {
+            addRenderableWidget(
+                Button.builder(offlineLabel(world.policy.onlineMode)) { btn ->
+                    val w = HoplinePlayers.current()
+                    val server = Minecraft.getInstance().singleplayerServer
+                    if (w != null && server != null) {
+                        val next = w.policy.copy(onlineMode = !w.policy.onlineMode)
+                        server.execute {
+                            HoplinePlayers.updatePolicy(server, next)
+                            btn.message = offlineLabel(next.onlineMode)
+                        }
+                    }
+                }.bounds(cx - 154, height - 76, 308, 20)
+                    .tooltip(Tooltip.create(Component.translatable("hopline.invite.offline.tooltip")))
+                    .build()
+            )
+        }
     }
+
+    private fun offlineLabel(allowed: Boolean): Component =
+        Component.translatable(if (allowed) "hopline.invite.offline.on" else "hopline.invite.offline.off")
 
     private fun revealLabel(): Component =
         Component.translatable(if (InviteFields.revealInvites) "hopline.serverlist.hide" else "hopline.serverlist.show")

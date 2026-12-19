@@ -32,6 +32,9 @@ Join requests travel through the relay and ntfy.sh; no account and no server of 
 - **Simple Voice Chat** works over the P2P link.
 - **Live `/ping`**: the `/ping`, `/ping <player>` and `/ping all` commands measure real round-trip time.
 - **Mod conflict warnings**: warns about mods that conflict with LAN hosting (for example, other LAN or tunnel mods).
+- **Non-premium friends can join**: each player name keeps its own identity (and inventory), even when the world switches between online and offline mode.
+- **Skins**: `/skin <name>`, `/skin url <https link> [slim|classic]` and `/skin reset`; premium skins load automatically.
+- **Optional passwords**: off in Hopline alone; hosts enable player passwords from PermaLAN's world settings screen.
 - **Fabric and NeoForge**.
 
 ## Supported versions

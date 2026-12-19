@@ -10,6 +10,11 @@ import dev.hopline.compat.show
 import dev.hopline.host.HoplineHost
 import dev.hopline.invite.InviteSchemes
 import dev.hopline.join.ActiveTunnel
+import dev.hopline.mixin.HoplineServerAccessor
+import dev.hopline.players.HoplinePlayers
+import dev.hopline.players.IdentityRegistry
+import dev.hopline.players.LocalPlayerDataStore
+import dev.hopline.players.PlayerWorld
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
@@ -19,6 +24,13 @@ import java.nio.file.Files
 
 /** Client side of Hopline: the invite flow for the host and housekeeping every tick. */
 object HoplineClient {
+    /** True while Hopline itself started the player services for the shared world (PermaLAN keeps its own). */
+    @Volatile
+    private var ownsPlayers = false
+
+    @JvmStatic
+    fun ownsPlayers(): Boolean = ownsPlayers && HoplinePlayers.current() != null
+
     @JvmStatic
     fun init() {
         InviteSchemes.register(HopScheme)
@@ -32,6 +44,10 @@ object HoplineClient {
         val session = HoplineHost.current()
         if (session != null && mc.singleplayerServer !== session.server) {
             HoplineHost.stop()
+            if (ownsPlayers) {
+                ownsPlayers = false
+                HoplinePlayers.deactivate()
+            }
         }
     }
 
@@ -74,13 +90,49 @@ object HoplineClient {
         } catch (e: Exception) {
             Hopline.LOG.warn("Hopline: could not create {}: {}", keyDir, e.message)
         }
-        HoplineHost.start(
+        val worldDir = server.getWorldPath(LevelResource.ROOT)
+        val session = HoplineHost.start(
             server = server,
             worldName = server.worldData.levelName,
-            worldDir = server.getWorldPath(LevelResource.ROOT),
+            worldDir = worldDir,
             port = server.port,
             keyDir = keyDir,
         )
+        if (HoplinePlayers.current() == null) {
+            val levelId = levelIdOf(server)
+            if (levelId != null) {
+                val store = LocalPlayerDataStore(worldDir.resolve("hopline"))
+                val policy = HoplinePlayers.readPolicy(store)
+                HoplinePlayers.activate(server, PlayerWorld(levelId, session.roomId, store, policy))
+                ownsPlayers = true
+                HoplinePlayers.seedPlayersOnline(server)
+            }
+        }
         mc.show(InviteScreen(mc.currentScreen))
     }
+
+    /**
+     * Called from IntegratedServerMixin at the end of the constructor. A world that already has
+     * identities in <world>/hopline/ keeps them (and its skins) whenever it is opened again.
+     */
+    @JvmStatic
+    fun onIntegratedServerCreated(server: IntegratedServer) {
+        try {
+            if (HoplineHooks.inviteHandledElsewhere(server)) return
+            if (HoplinePlayers.current() != null) return
+            val worldDir = server.getWorldPath(LevelResource.ROOT)
+            val dir = worldDir.resolve("hopline")
+            if (!Files.isRegularFile(dir.resolve(IdentityRegistry.FILE))) return
+            val levelId = levelIdOf(server) ?: return
+            val store = LocalPlayerDataStore(dir)
+            val policy = HoplinePlayers.readPolicy(store)
+            HoplinePlayers.activate(server, PlayerWorld(levelId, HoplineHost.roomIdFor(worldDir), store, policy))
+            ownsPlayers = true
+        } catch (e: Exception) {
+            Hopline.LOG.warn("Hopline: players not activated: {}", e.message)
+        }
+    }
+
+    private fun levelIdOf(server: IntegratedServer): String? =
+        (server as? HoplineServerAccessor)?.`hopline$getStorageSource`()?.levelId
 }

@@ -32,6 +32,9 @@ Las solicitudes de unión viajan por el relay y por ntfy.sh; no hace falta ningu
 - **Simple Voice Chat** funciona sobre el enlace P2P.
 - **`/ping` en directo**: los comandos `/ping`, `/ping <jugador>` y `/ping all` miden el tiempo de ida y vuelta real.
 - **Avisos de conflictos entre mods**: avisa de mods que entran en conflicto con alojar en LAN (por ejemplo, otros mods de LAN o de túneles).
+- **Amigos no premium**: pueden entrar y cada nombre conserva su identidad (y su inventario), aunque el mundo pase de modo online a offline y al revés.
+- **Skins**: `/skin <nombre>`, `/skin url <enlace https> [slim|classic]` y `/skin reset`; las skins premium se cargan automáticamente.
+- **Contraseñas opcionales**: desactivadas en Hopline por sí solo; el anfitrión activa las contraseñas de jugador desde los ajustes de mundo de PermaLAN.
 - **Fabric y NeoForge**.
 
 ## Versiones compatibles

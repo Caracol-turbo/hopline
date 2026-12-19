@@ -46,3 +46,34 @@ Decided by the user: keep things exactly as PermaLAN has them. Hopline stays in 
 rewrite), the Kotlin runtime is not bundled or relocated, and Fabric Language Kotlin (Fabric) / Kotlin
 for Forge (NeoForge) are required dependencies that players install, as with PermaLAN. Loader
 entrypoints and mixins are Java.
+
+## 5. Players: skins, identities, passwords
+
+Players keep their world data with the world, in Hopline as well as in PermaLAN:
+
+- **Pluggable storage.** `dev.hopline.players.PlayerDataStore` is a tiny per-world file store
+  (`readSmall`, `writeIfMatch`, `upload`, `readRange`, `list`, with SHA-256 content etags).
+  Hopline alone uses `LocalPlayerDataStore` on `<world>/hopline/`; PermaLAN supplies its cloud
+  folder as `CloudPlayerDataStore` (Part P), so the identity, skin and password code exists once.
+- **Identities.** `identities.json` keeps a stable UUID per player name (premium or not) so
+  inventories survive mod changes, VPNs and online/offline switches; the login is remapped by
+  `ServerLoginRemapMixin` before the player list sees it. Same file format as PermaLAN.
+- **Skins.** `skins.json` plus immutable `skins/<sha256>.png` blobs, `/skin`, automatic premium
+  skins and a client cache (`SkinCache` + `PlayerInfoSkinMixin`). The `permalan:skin` payload id is
+  unchanged.
+- **Passwords (optional).** Ed25519 login proof (`AuthCore`) with the challenge issued during the
+  configuration phase; `permalan:auth_challenge` / `permalan:auth_answer` payload ids and the
+  `permalan-login-v1` message format stay unchanged for wire compatibility with PermaLAN 1.2.1.
+  Keys live in `<gameDir>/hopline/keys/<worldKey>.json`; an existing `permalan/keys` file is
+  copied once. Passwords are off by default in Hopline alone and are enabled from PermaLAN's world
+  settings UI, which also supplies the auth domain through `PlayerHooks.authContext`.
+- **Join policy.** `JoinPolicy` (`onlineMode`, `passwordsEnabled`, `skins`) lives in
+  `<world>/hopline/settings.json` and is applied with `JoinPolicy.applyOnlineMode` (exactly what
+  PermaLAN's `WorldSettingsApplier` did). `onlineMode=false` lets non-premium friends join; the
+  Invite screen toggles it.
+- **Hooks.** `PlayerHooks.onPlayerJoined` is called from `PlayerListMixin` after a player joins
+  (`placeNewPlayer` TAIL); PermaLAN points it at its guest-link logic. Hopline's mixins use
+  `hopline$` handler/accessor names so they never clash with PermaLAN's on the same class.
+- A world that reopened with `<world>/hopline/identities.json` re-activates its players at
+  `IntegratedServer` creation (no seeding); Hopline's own invite activates them and seeds the
+  players already online.

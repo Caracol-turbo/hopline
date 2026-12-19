@@ -8,7 +8,9 @@ object PlayerHooks {
     /** The hosted world's auth domain; PermaLAN replaces it with its cloud id + world settings. */
     @JvmStatic
     @Volatile
-    var authContext: () -> AuthContext? = { null }
+    var authContext: () -> AuthContext? = {
+        HoplinePlayers.current()?.let { AuthContext(it.worldKey, it.policy.passwordsEnabled) }
+    }
 
     /** Called after a player joined the hosted world (server thread). */
     @JvmStatic
