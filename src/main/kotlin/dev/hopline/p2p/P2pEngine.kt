@@ -32,7 +32,7 @@ data class P2pSessionStats(
     val connected: Boolean,
 )
 
-data class P2pPunchStats(
+internal data class P2pPunchStats(
     val sent: Int,
     val received: Int,
     val pairsByKind: Map<String, Int>,
@@ -49,7 +49,7 @@ data class P2pPunchStats(
     }
 }
 
-class P2pEngine {
+internal class P2pEngine {
     val channel: DatagramChannel
     val localPort: Int
     val supportsIpv6: Boolean

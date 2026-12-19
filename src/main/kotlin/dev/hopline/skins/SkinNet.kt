@@ -4,7 +4,7 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 
 /** Host-side helpers to push [SkinPayload]s to connected players. */
-object SkinNet {
+internal object SkinNet {
     @JvmStatic
     fun send(player: ServerPlayer, p: SkinPayload) {
         dev.hopline.compat.sendCustomPayload(player, SkinPayload.ID, p, p::write)

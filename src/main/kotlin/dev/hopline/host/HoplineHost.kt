@@ -16,7 +16,7 @@ import java.util.UUID
  * Shares one running world: its LAN port reachable over LAN/UPnP ([HostTransports]) and P2P
  * ([P2pHost] without a cloud: join requests arrive through the relay and ntfy). At most one session.
  */
-object HoplineHost {
+internal object HoplineHost {
     /** A world being shared. [server] identifies it; [transports] change as UPnP and P2P come up. */
     class Session internal constructor(
         val server: Any,

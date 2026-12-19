@@ -5,7 +5,7 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
 /** Base for Hopline's screens: darkens whatever is behind so the text stays readable. */
-abstract class HoplineScreen(title: Component) : Screen(title) {
+internal abstract class HoplineScreen(title: Component) : Screen(title) {
     //? if >=1.20.5 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)

@@ -16,7 +16,7 @@ import net.minecraft.network.chat.Component
  * "Invite friends": the world's `hop1:` code (masked unless revealed), a Copy button, and whether each
  * way in is ready. The code is copied automatically once the internet path (P2P) is ready.
  */
-class InviteScreen(private val parent: Screen?) : HoplineScreen(Component.translatable("hopline.invite.title")) {
+internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Component.translatable("hopline.invite.title")) {
     private var copiedCode: String? = null
     private var autoCopied = false
 

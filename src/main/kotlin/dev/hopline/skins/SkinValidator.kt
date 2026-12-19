@@ -2,7 +2,7 @@ package dev.hopline.skins
 
 import dev.hopline.util.Hashing
 
-object SkinValidator {
+internal object SkinValidator {
 
     const val MAX_BYTES = 64 * 1024
 

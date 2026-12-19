@@ -81,3 +81,17 @@ Players keep their world data with the world, in Hopline as well as in PermaLAN:
 - A world that reopened with `<world>/hopline/identities.json` re-activates its players at
   `IntegratedServer` creation (no seeding); Hopline's own invite activates them and seeds the
   players already online.
+
+## 6. Public API and hooks
+
+[PUBLIC_API.md](PUBLIC_API.md) is the contract for mods built on Hopline (PermaLAN): the classes
+and functions listed there follow semantic versioning (breaking changes only in 2.0), and
+everything else in Hopline's jars is internal. Some unlisted classes stay public in bytecode only
+because Hopline's own Java mixins and loader entrypoints use them. Hooks are registries, not
+assignable globals: a mod calls `PlayerHooks.registerAuthContext`,
+`PlayerHooks.registerPlayerJoined` or `HoplineHooks.registerInviteHandledElsewhere` and gets a
+`HookRegistration` to close. `WireCompat` holds the frozen wire identifiers (they still say
+"permalan" because PermaLAN 1.2.1 uses the same bytes). Mixin targets shared with PermaLAN never
+rely on injection order; PermaLAN changes Hopline's behaviour only through Hopline hooks.
+
+Shared vanilla targets were checked: `IntegratedServer.<init>` TAIL (both: PermaLAN activates its cloud identities; Hopline returns early when `inviteHandledElsewhere` says the world is PermaLAN's, and that check reads PermaLAN's binding store, not state set by PermaLAN's own hook, so order does not matter); `PauseScreen.init` TAIL (both add a button at the same place, but Hopline's "Invite friends" is hidden through `inviteHandledElsewhere` exactly when PermaLAN adds its status button); `PlayerList` (Hopline `placeNewPlayer` TAIL vs PermaLAN `loadPlayerData`/`load` ModifyExpressionValue: different points); `Minecraft` (`tick` TAIL in both, independent; PermaLAN `stop` HEAD, Hopline `disconnect`/`setScreen` HEAD: different methods); `MinecraftServer` (accessors only, with distinct names, plus PermaLAN's stop/save hooks). No behaviour depends on injection order, so no mixin `priority` is set; PermaLAN changes Hopline's behaviour only through Hopline hooks.

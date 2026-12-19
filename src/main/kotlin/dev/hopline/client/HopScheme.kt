@@ -14,7 +14,7 @@ import net.minecraft.client.multiplayer.ServerData
 import net.minecraft.network.chat.Component
 
 /** Hopline's own `hop1:` invites. */
-object HopScheme : InviteScheme {
+internal object HopScheme : InviteScheme {
     override val prefix: String = HopInviteCodec.PREFIX
 
     override fun nameOf(text: String): String? = HopInviteCodec.decode(text)?.name?.ifBlank { "Hopline" }

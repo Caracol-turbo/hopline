@@ -17,7 +17,7 @@ import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.network.chat.Component
 
 /** Connecting to a `hop1:` invite: tries the host's transports, then hands the address to vanilla. */
-class HoplineJoinScreen(
+internal class HoplineJoinScreen(
     private val parent: Screen?,
     private val invite: HopInvite,
 ) : HoplineScreen(Component.translatable("hopline.join.title")) {

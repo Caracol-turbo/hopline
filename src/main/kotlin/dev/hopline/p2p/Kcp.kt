@@ -38,7 +38,7 @@ import kotlin.math.min
  * @param conv Conversation ID (unsigned 32-bit value, masked to `0xFFFFFFFFL`). Both peers must use the same `conv`.
  * @param output Callback invoked with each UDP-ready datagram `(bytes, length)` produced by [flush].
  */
-class Kcp(
+internal class Kcp(
     conv: Long,
     private var output: (ByteArray, Int) -> Unit,
 ) {

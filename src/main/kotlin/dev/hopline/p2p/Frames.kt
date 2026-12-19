@@ -17,7 +17,7 @@ enum class FrameType(val code: Byte) {
     }
 }
 
-sealed interface Frame {
+internal sealed interface Frame {
     val type: FrameType
     val sessionId: Int
 
@@ -174,7 +174,7 @@ sealed interface Frame {
     }
 }
 
-object Frames {
+internal object Frames {
     const val PUBLIC_KEY_SIZE = 32
     const val PROBE_MAC_SIZE = 16
     const val AEAD_TAG_SIZE = 16

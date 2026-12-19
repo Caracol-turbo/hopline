@@ -69,6 +69,8 @@ Build with **JDK 25**: `./gradlew build` (all versions) or `./gradlew :1.21.1-fa
 
 Maven artifacts: `./gradlew publishToMavenLocal` publishes `dev.hopline:hopline-<loader>-<mc>:<version>` (for example `dev.hopline:hopline-fabric-1.21.1:1.0.0`). Mods can depend on it at compile time and declare it as a required dependency.
 
+Public API: mods built on Hopline compile against the list in [PUBLIC_API.md](PUBLIC_API.md); those names follow semantic versioning and everything else in Hopline's jars is internal.
+
 Developer system properties:
 
 | Property (example) | Effect |

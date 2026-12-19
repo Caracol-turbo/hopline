@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * short). [send] never blocks: when not connected, or when too many sends are queued, it drops
  * the datagram and returns false, like a UDP socket would.
  */
-class RelayClient(
+internal class RelayClient(
     /** `https://host` or `wss://host`; the path is always `/relay`. */
     val relayUrl: String,
     private val identity: RelayIdentity,

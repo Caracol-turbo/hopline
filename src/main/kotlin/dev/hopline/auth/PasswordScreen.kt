@@ -16,7 +16,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.util.FormattedCharSequence
 import net.minecraft.network.chat.Style
 
-class PasswordScreen(
+internal class PasswordScreen(
     private val worldName: String,
     private val register: Boolean,
     private val onDone: (CharArray?) -> Unit,

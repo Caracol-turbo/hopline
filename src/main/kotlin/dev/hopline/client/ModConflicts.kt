@@ -13,7 +13,7 @@ import net.minecraft.network.chat.Component
  * Other installed mods that do not mix well with Hopline. Players may install whatever they like:
  * this only tells them once per launch, on the title screen, what to expect and what to remove.
  */
-object ModConflicts {
+internal object ModConflicts {
     /** Mods that also open the world to other players (LAN settings, own relay or friends hosting). */
     private val LAN_MANAGERS = linkedMapOf(
         "customlan" to "Custom LAN",

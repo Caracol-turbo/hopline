@@ -25,13 +25,13 @@ data class IdentitiesFile(
     val players: Map<String, IdentityEntry> = emptyMap(),
 )
 
-data class IdentityResolution(
+internal data class IdentityResolution(
     val profile: GameProfile,
     val file: IdentitiesFile,
     val changed: Boolean,
 )
 
-object IdentitiesCodec {
+internal object IdentitiesCodec {
     private val gson: Gson = Json.withNulls
 
     private class RawIdentityEntry {
@@ -102,7 +102,7 @@ object IdentitiesCodec {
     }
 }
 
-object IdentityRules {
+internal object IdentityRules {
     fun resolve(
         file: IdentitiesFile,
         incoming: GameProfile,

@@ -5,7 +5,7 @@ package dev.hopline.p2p.relay
  * is `0x50 'P'`, a kind byte, then the text already sealed with the world's signaling key (the
  * same sealed text ntfy carries), so the relay never sees candidates or keys in the clear.
  */
-object RelaySignal {
+internal object RelaySignal {
     private const val MAGIC: Byte = 0x50
     const val KIND_SIGNAL: Byte = 0x01
 

@@ -373,7 +373,7 @@ fun whitelistEntry(key: PlayerKey): UserWhiteListEntry = UserWhiteListEntry(key)
 fun isOwner(server: MinecraftServer, player: ServerPlayer): Boolean = server.isSingleplayerOwner(player.playerKey())
 
 /** Online mode on/off for name lookups (offline players resolve to offline UUIDs). */
-fun setOnlineLookups(server: MinecraftServer, online: Boolean) {
+internal fun setOnlineLookups(server: MinecraftServer, online: Boolean) {
     //? if >=1.21.9 {
     /*server.services().nameToIdCache().resolveOfflineUsers(!online)
     *///?} else

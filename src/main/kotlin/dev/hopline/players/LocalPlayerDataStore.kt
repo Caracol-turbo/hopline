@@ -12,7 +12,7 @@ import java.util.UUID
  * [PlayerDataStore] backed by a local folder. The etag is the lowercase hex SHA-256 of the content,
  * so a conditional write is a compare-and-swap on the bytes.
  */
-class LocalPlayerDataStore(root: Path) : PlayerDataStore {
+internal class LocalPlayerDataStore(root: Path) : PlayerDataStore {
     private val root: Path = root.toAbsolutePath().normalize()
 
     init {

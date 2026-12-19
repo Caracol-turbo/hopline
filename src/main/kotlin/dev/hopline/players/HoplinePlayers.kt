@@ -8,7 +8,7 @@ import dev.hopline.skins.SkinSettings
 import net.minecraft.server.MinecraftServer
 
 /** One hosted world's player data: where its identities and skins live and how it treats joining players. */
-class PlayerWorld(
+internal class PlayerWorld(
     val levelId: String,
     val worldKey: String,
     val store: PlayerDataStore,
@@ -19,7 +19,7 @@ class PlayerWorld(
 }
 
 /** Hopline's own sharing of a singleplayer world: stable identities, skins and the join policy. */
-object HoplinePlayers {
+internal object HoplinePlayers {
     const val SETTINGS_FILE = "settings.json"
     private const val MAX_WRITE_ATTEMPTS = 5
 

@@ -7,9 +7,9 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.Locale
 
-data class SkinChoice(val source: String, val model: String, val sha256: String)
+internal data class SkinChoice(val source: String, val model: String, val sha256: String)
 
-class SkinStore(
+internal class SkinStore(
     private val store: PlayerDataStore,
 ) {
 

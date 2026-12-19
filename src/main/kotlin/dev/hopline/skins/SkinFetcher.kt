@@ -20,11 +20,11 @@ import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-data class FetchedSkin(val png: ByteArray, val model: String, val sha256: String)
+internal data class FetchedSkin(val png: ByteArray, val model: String, val sha256: String)
 
-class SkinFetchException(val key: String) : Exception(key)
+internal class SkinFetchException(val key: String) : Exception(key)
 
-class SkinFetcher(
+internal class SkinFetcher(
     private val http: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(5))
         .followRedirects(HttpClient.Redirect.NORMAL)

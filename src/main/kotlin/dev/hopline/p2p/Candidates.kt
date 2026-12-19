@@ -6,7 +6,7 @@ import java.net.Inet6Address
 import java.net.NetworkInterface
 import java.nio.channels.DatagramChannel
 
-object Candidates {
+internal object Candidates {
     /** IPv6 candidates first: they usually need no hole punching. */
     fun orderIpv6First(candidates: List<Candidate>): List<Candidate> =
         candidates.sortedBy { c ->

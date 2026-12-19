@@ -15,7 +15,7 @@ import java.security.spec.X509EncodedKeySpec
  * other peers address packets to. It only names us on the relay; Hopline's own end-to-end
  * encryption keys stay separate.
  */
-class RelayIdentity(private val keyPair: KeyPair) {
+internal class RelayIdentity(private val keyPair: KeyPair) {
     val endpointId: ByteArray = run {
         val encoded = keyPair.public.encoded
         encoded.copyOfRange(encoded.size - RelayFrames.KEY_SIZE, encoded.size)

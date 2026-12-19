@@ -9,7 +9,7 @@ package dev.hopline.p2p.relay
 import java.nio.ByteBuffer
 
 /** A frame received from the relay. */
-sealed class RelayFrame {
+internal sealed class RelayFrame {
     data class Challenge(val challenge: ByteArray) : RelayFrame()
     object AuthConfirmed : RelayFrame()
     data class AuthDenied(val reason: String) : RelayFrame()
@@ -31,7 +31,7 @@ sealed class RelayFrame {
     }
 }
 
-object RelayFrames {
+internal object RelayFrames {
     const val SERVER_CHALLENGE = 0
     const val CLIENT_AUTH = 1
     const val SERVER_CONFIRMS_AUTH = 2

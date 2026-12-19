@@ -20,9 +20,9 @@ import java.nio.charset.StandardCharsets
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
-data class UpnpGateway(val controlUrl: String, val serviceType: String, val localAddress: InetAddress)
+internal data class UpnpGateway(val controlUrl: String, val serviceType: String, val localAddress: InetAddress)
 
-data class UpnpMapping(
+internal data class UpnpMapping(
     val gateway: UpnpGateway,
     val externalIp: String,
     val externalPort: Int,
@@ -30,7 +30,7 @@ data class UpnpMapping(
     val protocol: String = "TCP",
 )
 
-object UpnpClient {
+internal object UpnpClient {
     private const val SSDP_ADDRESS = "239.255.255.250"
     private const val SSDP_PORT = 1900
     private const val HTTP_TIMEOUT_MS = 2000

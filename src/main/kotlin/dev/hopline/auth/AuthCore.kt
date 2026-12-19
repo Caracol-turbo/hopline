@@ -16,7 +16,7 @@ import java.security.spec.NamedParameterSpec
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-object AuthCore {
+internal object AuthCore {
     const val ITERATIONS = 200_000
 
     private const val SEED_LEN = 32

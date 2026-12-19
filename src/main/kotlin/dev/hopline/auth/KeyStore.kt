@@ -16,7 +16,7 @@ import java.util.Base64
  * Local store of the per-player auth seeds for one hosted world:
  * `{ "<lower name>": "<base64 seed>" }`. Never log its contents.
  */
-class KeyStore(private val file: Path) {
+internal class KeyStore(private val file: Path) {
 
     fun get(name: String): ByteArray? = synchronized(LOCK) {
         try {

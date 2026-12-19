@@ -11,7 +11,7 @@ import java.util.UUID
  * id names the world's signaling channel (ntfy topic, relay request key); the transports are the
  * host's addresses (`lan`, `upnp`, `tailscale`) and its P2P offer (`p2p`), as in PermaLAN's lease.
  */
-data class HopInvite(
+internal data class HopInvite(
     val name: String,
     val room: String,
     val transports: List<Transport>,
@@ -20,7 +20,7 @@ data class HopInvite(
     override fun toString(): String = "HopInvite(name=$name, transports=${transports.map { it.type }})"
 }
 
-object HopInviteCodec {
+internal object HopInviteCodec {
     const val PREFIX = "hop1:"
     private const val MAX_NAME_LENGTH = 64
     private const val MAX_TRANSPORTS = 16

@@ -16,9 +16,9 @@ data class Endpoint(val host: String, val port: Int) {           // IPv6 hosts w
 data class Candidate(val kind: String, val endpoint: Endpoint) { // "local4" | "local6" | "stun" | "upnp"
     override fun toString(): String = "$kind@$endpoint"
 }
-data class NatInfo(val mapped: List<Endpoint>, val hardNat: Boolean)
+internal data class NatInfo(val mapped: List<Endpoint>, val hardNat: Boolean)
 
-object Stun {
+internal object Stun {
     private const val HEADER_SIZE = 20
     private const val TX_ID_SIZE = 12
     private const val BINDING_REQUEST = 0x0001

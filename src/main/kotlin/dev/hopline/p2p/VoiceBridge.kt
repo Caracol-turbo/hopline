@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
  * listens on the same port on 127.0.0.1 (where its game thinks the server is) and both sides pass
  * the voice packets as encrypted datagrams of the P2P session.
  */
-object VoiceChat {
+internal object VoiceChat {
     const val MOD_ID = "voicechat"
 
     // Test hooks: pretend the mod is there, and pick the ports (host and guest share one machine).
@@ -44,7 +44,7 @@ object VoiceChat {
 }
 
 /** Host side: one local socket per guest session, between the session and the voice server. */
-class HostVoiceBridge(private val engine: P2pEngine, private val voicePort: Int) : AutoCloseable {
+internal class HostVoiceBridge(private val engine: P2pEngine, private val voicePort: Int) : AutoCloseable {
     private val sockets = ConcurrentHashMap<Int, DatagramSocket>()
     private val lastUse = ConcurrentHashMap<Int, Long>()
 
@@ -112,7 +112,7 @@ class HostVoiceBridge(private val engine: P2pEngine, private val voicePort: Int)
 }
 
 /** Guest side: stands in for the host's voice server on 127.0.0.1. */
-class GuestVoiceBridge private constructor(
+internal class GuestVoiceBridge private constructor(
     private val engine: P2pEngine,
     private val sessionId: Int,
     private val socket: DatagramSocket,

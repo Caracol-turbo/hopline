@@ -24,7 +24,7 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.min
 
-class SessionKeys(send: ByteArray, recv: ByteArray) {
+internal class SessionKeys(send: ByteArray, recv: ByteArray) {
     val send: ByteArray = send.copyOf()
     val recv: ByteArray = recv.copyOf()
 
@@ -242,7 +242,7 @@ object Crypto {
         }.array()
 }
 
-object Handshake {
+internal object Handshake {
     data class ClientHello(
         val sessionId: Int,
         val ephemeralKeyPair: KeyPair,
@@ -399,7 +399,7 @@ object Handshake {
     }
 }
 
-class SecureChannel(
+internal class SecureChannel(
     private val keys: SessionKeys,
     val sessionId: Int = 0
 ) {

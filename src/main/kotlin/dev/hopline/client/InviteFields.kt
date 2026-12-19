@@ -52,7 +52,7 @@ object InviteFields {
     }
 
     @JvmStatic
-    fun invalidToast() {
+    internal fun invalidToast() {
         SystemToast.add(
             Minecraft.getInstance().toastSink,
             dev.hopline.compat.TOAST_PERIODIC,
@@ -175,7 +175,7 @@ object InviteFields {
 
     /** Opens [screen] (helper for schemes written in Java). */
     @JvmStatic
-    fun open(screen: Screen) {
+    internal fun open(screen: Screen) {
         Minecraft.getInstance().show(screen)
     }
 }
