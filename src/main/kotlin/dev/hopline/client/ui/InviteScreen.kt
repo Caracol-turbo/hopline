@@ -33,14 +33,14 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
         val world = HoplinePlayers.current()
         if (world != null && HoplineClient.ownsPlayers()) {
             addRenderableWidget(
-                Button.builder(offlineLabel(world.policy.onlineMode)) { btn ->
+                Button.builder(offlineLabel(!world.policy.onlineMode)) { btn ->
                     val w = HoplinePlayers.current()
                     val server = Minecraft.getInstance().singleplayerServer
                     if (w != null && server != null) {
                         val next = w.policy.copy(onlineMode = !w.policy.onlineMode)
                         server.execute {
                             HoplinePlayers.updatePolicy(server, next)
-                            btn.message = offlineLabel(next.onlineMode)
+                            Minecraft.getInstance().execute { btn.message = offlineLabel(!next.onlineMode) }
                         }
                     }
                 }.bounds(cx - 154, height - 76, 308, 20)
@@ -50,6 +50,7 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
         }
     }
 
+    /** Label saying whether non-premium (offline) friends may join ([allowed]). */
     private fun offlineLabel(allowed: Boolean): Component =
         Component.translatable(if (allowed) "hopline.invite.offline.on" else "hopline.invite.offline.off")
 
