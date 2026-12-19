@@ -3,7 +3,9 @@
   "minVersion": "0.8",
   "package": "dev.hopline.mixin",
   "compatibilityLevel": "${mixin_java}",
-  "mixins": [],
+  "mixins": [
+    "PongMixin"
+  ],
   "client": [
     "ClientTickMixin",
     "ConnectScreenMixin",

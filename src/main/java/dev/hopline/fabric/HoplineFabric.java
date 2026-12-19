@@ -27,5 +27,6 @@ public class HoplineFabric implements ClientModInitializer {
                     }))
             )
         );
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dev.hopline.commands.PingCommand.INSTANCE.register(dispatcher));
     }
 }

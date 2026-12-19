@@ -20,6 +20,7 @@ public class HoplineNeoForge {
         Hopline.init("neoforge");
         HoplineClient.init();
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.RegisterCommandsEvent event) -> dev.hopline.commands.PingCommand.INSTANCE.register(event.getDispatcher()));
     }
 
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
