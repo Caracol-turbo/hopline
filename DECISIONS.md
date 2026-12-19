@@ -126,3 +126,20 @@ How a rejection is detected: see section 7 (iroh-relay 1.7.0 sends an `AuthDenie
 the challenge instead of an HTTP 401/403; `RelayClient` also handles 401/403 defensively). A
 rejected relay is marked unhealthy for 30 minutes and skipped by `pickHome`; the host restarts
 once on a new home pick (at most twice per session), and the guest only logs it and falls back.
+
+## 9. Update check
+
+Hopline asks GitHub Releases once a launch (daemon thread, on the first client tick) whether a
+newer version exists, and mods built on it (PermaLAN) register their own repo with
+`UpdateChecker.register`. Endpoint: `GET <apiBase>/repos/<Owner>/name/releases/latest` with
+`apiBase` defaulting to `https://api.github.com` (override `-Dhopline.updateCheck.apiBase`),
+headers `User-Agent: Hopline/<hopline version>` and `Accept: application/vnd.github+json`,
+5 s request and connect timeouts; drafts and pre-releases are ignored and any other status or
+error is treated as "no answer". Each answer is cached for 24 hours in
+`<gameDir>/hopline/update-check.json` (written atomically through a temporary file): a launch
+within 24 h uses the cached releases and makes no request, and a failed fetch keeps the previous
+cached release for that repo. Versions are compared numerically per part with `Versions`
+(`1.3.0 < 1.3.1 < 1.10.0`); dismissed versions live in the same file and hide only that exact
+version. Opt-out: `-Dhopline.updateCheck=false` or the setting (`UpdateChecker.setEnabled`,
+persisted as `"enabled": false`); when disabled no request is made. Only the request itself is
+sent (no game or player data, nothing else): GitHub sees the IP address and the User-Agent.

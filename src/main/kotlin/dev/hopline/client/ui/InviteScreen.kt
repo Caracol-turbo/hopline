@@ -1,10 +1,15 @@
 package dev.hopline.client.ui
 
+import dev.hopline.HookRegistration
+import dev.hopline.Hopline
 import dev.hopline.client.HoplineClient
 import dev.hopline.client.InviteFields
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.openLink
 import dev.hopline.compat.show
 import dev.hopline.host.HoplineHost
 import dev.hopline.players.HoplinePlayers
+import dev.hopline.update.UpdateChecker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -15,21 +20,39 @@ import net.minecraft.network.chat.Component
 /**
  * "Invite friends": the world's `hop1:` code (masked unless revealed), a Copy button, and whether each
  * way in is ready. The code is copied automatically once the internet path (P2P) is ready.
+ * At the very top, when the update check found a newer Hopline, a notice offers the release notes
+ * ("What's new") and "Ignore this version".
  */
 internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Component.translatable("hopline.invite.title")) {
     private var copiedCode: String? = null
     private var autoCopied = false
+    private var updateListener: HookRegistration? = null
 
     override fun init() {
+        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        val shift = if (update != null) NOTICE_SHIFT else 0
         val cx = width / 2
+        if (updateListener == null) {
+            updateListener = UpdateChecker.addListener {
+                if (Minecraft.getInstance().currentScreen === this) rebuildWidgets()
+            }
+        }
+        if (update != null) {
+            addRenderableWidget(Button.builder(Component.translatable("hopline.update.notes")) { openNotes(update) }
+                .bounds(cx - NOTICE_HALF, NOTICE_BUTTON_Y, NOTICE_BUTTON_W, NOTICE_BUTTON_H).build())
+            addRenderableWidget(Button.builder(Component.translatable("hopline.update.ignore")) {
+                UpdateChecker.dismiss(update.modId, update.release.version)
+                rebuildWidgets()
+            }.bounds(cx + NOTICE_GAP / 2, NOTICE_BUTTON_Y, NOTICE_BUTTON_W, NOTICE_BUTTON_H).build())
+        }
         addRenderableWidget(Button.builder(Component.translatable("hopline.invite.copy")) { copy() }
-            .bounds(cx - 154, height - 52, 100, 20).build())
+            .bounds(cx - 154, height - 52 + shift, 100, 20).build())
         addRenderableWidget(Button.builder(revealLabel()) { btn ->
             InviteFields.revealInvites = !InviteFields.revealInvites
             btn.message = revealLabel()
-        }.bounds(cx - 50, height - 52, 100, 20).build())
+        }.bounds(cx - 50, height - 52 + shift, 100, 20).build())
         addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
-            .bounds(cx + 54, height - 52, 100, 20).build())
+            .bounds(cx + 54, height - 52 + shift, 100, 20).build())
         val world = HoplinePlayers.current()
         if (world != null && HoplineClient.ownsPlayers()) {
             addRenderableWidget(
@@ -43,10 +66,18 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
                             Minecraft.getInstance().execute { btn.message = offlineLabel(!next.onlineMode) }
                         }
                     }
-                }.bounds(cx - 154, height - 76, 308, 20)
+                }.bounds(cx - 154, height - 76 + shift, 308, 20)
                     .tooltip(Tooltip.create(Component.translatable("hopline.invite.offline.tooltip")))
                     .build()
             )
+        }
+    }
+
+    private fun openNotes(update: UpdateChecker.Update) {
+        try {
+            openLink(update.release.url)
+        } catch (e: Exception) {
+            Hopline.LOG.warn("Hopline: could not open {}: {}", update.release.url, e.message)
         }
     }
 
@@ -76,7 +107,15 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val cx = width / 2
-        var y = 30
+        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        if (update != null) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("hopline.update.available", update.displayName, update.release.version, update.installed),
+                cx, NOTICE_TEXT_Y, NOTICE,
+            )
+        }
+        var y = CONTENT_Y + if (update != null) NOTICE_SHIFT else 0
         guiGraphics.drawCenteredString(font, title, cx, y, TEXT)
         y += 16
         val s = HoplineHost.current()
@@ -122,6 +161,12 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
         return y + 12
     }
 
+    override fun removed() {
+        super.removed()
+        updateListener?.close()
+        updateListener = null
+    }
+
     override fun onClose() {
         Minecraft.getInstance().show(parent)
     }
@@ -131,5 +176,20 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
         const val READY = 0
         const val WAIT = 1
         const val NONE = 2
+
+        const val HOPLINE_ID = "hopline"
+
+        // Layout (GUI pixels). Base content starts at y = 30; the update notice sits at y = 6 with
+        // its buttons at y = 17..37, so with the notice everything shifts down by 10 px (3 px gap
+        // below the buttons). At 854x480 scaled by 2 (427x240 GUI) the shifted bottom row ends at 218.
+        const val CONTENT_Y = 30
+        const val NOTICE_SHIFT = 10
+        const val NOTICE_TEXT_Y = 6
+        const val NOTICE_BUTTON_Y = 17
+        const val NOTICE_BUTTON_W = 100
+        const val NOTICE_BUTTON_H = 20
+        const val NOTICE_GAP = 8
+        const val NOTICE_HALF = NOTICE_BUTTON_W + NOTICE_GAP / 2
+        const val NOTICE = 0xFFFFE58C.toInt()
     }
 }

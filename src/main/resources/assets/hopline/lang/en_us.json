@@ -67,5 +67,11 @@
   "hopline.ping.all_header": "Ping of the %s connected players:",
   "hopline.ping.all_header_one": "Ping of the connected player:",
   "hopline.conflicts.lan.title": "Another mod opens your world",
-  "hopline.conflicts.lan.body": "%s also opens worlds to other players. Hopline already does it, and both can change the same settings: better remove it."
+  "hopline.conflicts.lan.body": "%s also opens worlds to other players. Hopline already does it, and both can change the same settings: better remove it.",
+  "hopline.update.available": "Update available: %s %s (you have %s)",
+  "hopline.update.notes": "What's new",
+  "hopline.update.ignore": "Ignore this version",
+  "hopline.update.modrinth": "Modrinth page",
+  "hopline.update.check": "Check for updates",
+  "hopline.update.check.tooltip": "Once a day, asks GitHub whether a newer version exists. Nothing else is sent."
 }

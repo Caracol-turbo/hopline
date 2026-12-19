@@ -63,6 +63,8 @@ Built in are n0's four public relays (Europe, US East, US West, Asia-Pacific) an
 - **Public relays and ntfy only see encrypted data.**
 - **No telemetry.**
 
+Hopline checks once a day whether a newer version exists: it asks GitHub Releases for the latest release of the Hopline repository (and of mods built on Hopline, such as PermaLAN) and sends nothing but that request, with a `Hopline/<version>` User-Agent. The answer is cached for 24 hours in `<gameDir>/hopline/update-check.json`. You can turn the check off with the `-Dhopline.updateCheck=false` system property or the "Check for updates" setting.
+
 ## Hopline and PermaLAN
 
 [PermaLAN](https://github.com/Gnevoo/permalan) builds on Hopline to make worlds permanent: the world is stored in the players' own cloud and hosted by whoever is playing. PermaLAN requires Hopline as a separate mod (like the Kotlin language mod), so PermaLAN players install both. Use Hopline alone when you only want to play together while the host is online.

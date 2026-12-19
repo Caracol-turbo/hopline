@@ -158,6 +158,12 @@ change within the 1.x line.
 - `dev.hopline.transport.HostTransports` — discovers and publishes a host's transports (LAN, Tailscale, UPnP, P2P): `start`, `current`, `best`, `stop`.
 - `dev.hopline.transport.Transport` — one way to reach a host (`type`, `addr`); field names are part of the lease and invite formats.
 
+## dev.hopline.update
+
+- `dev.hopline.update.UpdateChecker` — checks GitHub Releases for newer versions of Hopline and of mods registered with it (`register`, `startOnce`, `available`, `availableFor`, `dismiss`, `isEnabled`, `setEnabled`, `addListener`, `API_BASE_PROPERTY`, `ENABLED_PROPERTY`).
+- `dev.hopline.update.UpdateChecker.Release` — one GitHub release (`version`, `url`, `name`).
+- `dev.hopline.update.UpdateChecker.Update` — a newer release of a registered mod (`modId`, `displayName`, `installed`, `release`, `modrinthUrl`).
+
 ## dev.hopline.util
 
 - `dev.hopline.util.Blake3` — BLAKE3 hash and `deriveKey` for inputs up to one chunk (1024 bytes).
