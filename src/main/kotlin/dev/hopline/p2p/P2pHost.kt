@@ -207,6 +207,13 @@ class P2pHost(
                 }
             },
             authToken = dev.hopline.p2p.relay.RelayMap.tokenFor(home),
+            onStateChange = { state ->
+                if (state == dev.hopline.p2p.relay.RelayClient.State.CONNECTED ||
+                    state == dev.hopline.p2p.relay.RelayClient.State.RATE_LIMITED
+                ) {
+                    engine?.onRelayLimited(state == dev.hopline.p2p.relay.RelayClient.State.RATE_LIMITED)
+                }
+            },
             onDenied = { reason ->
                 dev.hopline.p2p.relay.RelayMap.markUnhealthy(home, reason)
                 restartRelayOnDenied(pubRaw, keyPair, candidates, home)

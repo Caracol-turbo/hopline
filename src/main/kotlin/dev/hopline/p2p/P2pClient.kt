@@ -204,6 +204,11 @@ class P2pClient(
             },
             onStateChange = { state ->
                 if (state == dev.hopline.p2p.relay.RelayClient.State.CONNECTED) connected.complete(true)
+                if (state == dev.hopline.p2p.relay.RelayClient.State.CONNECTED ||
+                    state == dev.hopline.p2p.relay.RelayClient.State.RATE_LIMITED
+                ) {
+                    eng.onRelayLimited(state == dev.hopline.p2p.relay.RelayClient.State.RATE_LIMITED)
+                }
             },
             authToken = dev.hopline.p2p.relay.RelayMap.tokenFor(relayUrl),
             onDenied = { reason ->

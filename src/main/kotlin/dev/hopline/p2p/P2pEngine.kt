@@ -133,6 +133,26 @@ internal class P2pEngine {
         relaySender = sender
     }
 
+    /** Factor applied to relay pacing while the relay reports rate limiting (see [RelayRateControl]). */
+    @Volatile
+    private var relayRateFactor = 1.0
+    private val relayRate = RelayRateControl { System.currentTimeMillis() }
+    private val relayLimited = AtomicBoolean(false)
+
+    /** The relay started or stopped reporting rate limiting (from RelayClient state transitions). */
+    fun onRelayLimited(limited: Boolean) {
+        relayRate.onLimited(limited)
+        relayRateFactor = relayRate.factor()
+        if (relayLimited.getAndSet(limited) != limited) {
+            if (limited) {
+                val kbPerSec = (RELAY_RATE_BYTES_PER_SEC * relayRateFactor / 1024.0).toInt()
+                Hopline.LOG.info("Relay rate limited: slowing session traffic to {} KB/s", kbPerSec)
+            } else {
+                Hopline.LOG.info("Relay no longer rate limited")
+            }
+        }
+    }
+
     /** A datagram that arrived from [peerId] through the relay. */
     fun onRelayDatagram(peerId: ByteArray, bytes: ByteArray) {
         val addr = relayAddress(peerId)
@@ -966,12 +986,20 @@ internal class P2pEngine {
         }
     }
 
-    /** Sends queued relay packets as the token bucket ([RELAY_RATE_BYTES_PER_SEC]) allows. */
+    /**
+     * Sends queued relay packets as the token bucket ([RELAY_RATE_BYTES_PER_SEC] times
+     * [relayRateFactor]) allows.
+     */
     private fun flushRelay(session: SessionState, nowNs: Long) {
+        relayRate.tick()
+        val rateFactor = relayRate.factor()
+        relayRateFactor = rateFactor
         if (session.relayQueue.isEmpty() && session.relayPriority.isEmpty()) return
         val elapsed = (nowNs - session.relayTokensAtNs).coerceAtLeast(0L)
         session.relayTokensAtNs = nowNs
-        session.relayTokens = minOf(RELAY_BURST_BYTES.toDouble(), session.relayTokens + elapsed * RELAY_RATE_BYTES_PER_SEC / 1e9)
+        val ratePerSec = RELAY_RATE_BYTES_PER_SEC * rateFactor
+        val burst = maxOf(RELAY_BURST_MIN_BYTES.toDouble(), RELAY_BURST_BYTES * rateFactor)
+        session.relayTokens = minOf(burst, session.relayTokens + elapsed * ratePerSec / 1e9)
         while (true) {
             val queue = if (session.relayPriority.isNotEmpty()) session.relayPriority else session.relayQueue
             val next = queue.firstOrNull() ?: break
@@ -1207,6 +1235,7 @@ internal class P2pEngine {
         /** Measured on n0's public relay: it signals RateLimited from ~128 KB/s and throttles above. */
         private const val RELAY_RATE_BYTES_PER_SEC = 100 * 1024
         private const val RELAY_BURST_BYTES = 24 * 1024
+        private const val RELAY_BURST_MIN_BYTES = 8 * 1024
         private const val RELAY_QUEUE_MAX = 512
         // Over the relay (~100 KB/s) every buffered KB is ~10 ms of delay for whatever comes next:
         // keep game data waiting in the reader, KCP and the pacer to ~0.4 s in all.
