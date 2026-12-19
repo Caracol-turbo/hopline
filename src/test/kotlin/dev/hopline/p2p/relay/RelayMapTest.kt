@@ -1,0 +1,59 @@
+package dev.hopline.p2p.relay
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class RelayMapTest {
+    @Test
+    fun `relay in the PC's timezone wins a near tie`() {
+        // 30 vs 40 ms is 10 ms apart, inside max(15 ms, 15 %): EU wins from Madrid even though use1 is faster.
+        val latencies = linkedMapOf<String, Long?>("use1" to 30L, "euc1" to 40L)
+        assertEquals("euc1", RelayMap.choose(latencies, "Europe/Madrid"))
+        assertEquals("use1", RelayMap.choose(latencies, "America/New_York"))
+        assertEquals("use1", RelayMap.choose(latencies, "Asia/Tokyo"))
+    }
+
+    @Test
+    fun `timezone regions map to relay regions`() {
+        val latencies = linkedMapOf<String, Long?>("euc1" to 30L, "aps1" to 40L)
+        assertEquals("aps1", RelayMap.choose(latencies, "Asia/Tokyo"))
+        assertEquals("aps1", RelayMap.choose(latencies, "Australia/Sydney"))
+        assertEquals("aps1", RelayMap.choose(latencies, "Pacific/Auckland"))
+        assertEquals("euc1", RelayMap.choose(latencies, "Africa/Cairo"))
+        assertEquals("euc1", RelayMap.choose(latencies, "America/New_York"))
+    }
+
+    @Test
+    fun `n0 relay URLs are matched by region and other relays have no region`() {
+        val n0 = linkedMapOf<String, Long?>(
+            "https://use1-1.relay.n0.iroh.link" to 30L,
+            "https://euc1-1.relay.n0.iroh.link" to 40L,
+        )
+        assertEquals("https://euc1-1.relay.n0.iroh.link", RelayMap.choose(n0, "Europe/Madrid"))
+        val custom = linkedMapOf<String, Long?>(
+            "https://relay.example.com" to 30L,
+            "https://use1-1.relay.n0.iroh.link" to 40L,
+        )
+        assertEquals("https://use1-1.relay.n0.iroh.link", RelayMap.choose(custom, "America/New_York"))
+    }
+
+    @Test
+    fun `a clearly faster relay wins regardless of timezone`() {
+        assertEquals("use1", RelayMap.choose(linkedMapOf("euc1" to 200L, "use1" to 40L), "Europe/Madrid"))
+        // 200 vs 240 ms is 20 %, outside the 15 % band.
+        assertEquals("use1", RelayMap.choose(linkedMapOf("use1" to 200L, "euc1" to 240L), "Europe/Madrid"))
+        // 200 vs 230 ms is 15 %, inside the band.
+        assertEquals("euc1", RelayMap.choose(linkedMapOf("use1" to 200L, "euc1" to 230L), "Europe/Madrid"))
+        // 10 vs 24 ms is inside the 15 ms floor, 10 vs 26 ms is outside it.
+        assertEquals("euc1", RelayMap.choose(linkedMapOf("use1" to 10L, "euc1" to 24L), "Europe/Madrid"))
+        assertEquals("use1", RelayMap.choose(linkedMapOf("use1" to 10L, "euc1" to 26L), "Europe/Madrid"))
+    }
+
+    @Test
+    fun `none answered uses the first relay`() {
+        assertEquals("use1", RelayMap.choose(linkedMapOf("use1" to null, "euc1" to null), "Europe/Madrid"))
+        assertEquals("use1", RelayMap.choose(linkedMapOf("euc1" to null, "use1" to 40L), "Europe/Madrid"))
+        assertNull(RelayMap.choose(emptyMap(), "Europe/Madrid"))
+    }
+}
