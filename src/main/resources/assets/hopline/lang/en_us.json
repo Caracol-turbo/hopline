@@ -65,6 +65,7 @@
   "hopline.ping.no_reply": "no reply in 5 s",
   "hopline.ping.not_found": "No connected player named %s.",
   "hopline.ping.all_header": "Ping of the %s connected players:",
+  "hopline.ping.all_header_one": "Ping of the connected player:",
   "hopline.conflicts.lan.title": "Another mod opens your world",
   "hopline.conflicts.lan.body": "%s also opens worlds to other players. Hopline already does it, and both can change the same settings: better remove it."
 }

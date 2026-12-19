@@ -44,7 +44,13 @@ object PingCommand {
 
     private fun all(ctx: CommandContext<CommandSourceStack>): Int {
         val players = ctx.source.server.playerList.players.sortedBy { it.gameProfile.name.lowercase() }
-        ctx.source.sendSuccess({ Component.translatable("hopline.ping.all_header", players.size) }, false)
+        ctx.source.sendSuccess(
+            {
+                if (players.size == 1) Component.translatable("hopline.ping.all_header_one")
+                else Component.translatable("hopline.ping.all_header", players.size)
+            },
+            false,
+        )
         for (p in players) report(ctx.source, "hopline.ping.other", p)
         return players.size
     }
