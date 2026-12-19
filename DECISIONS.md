@@ -66,14 +66,18 @@ Players keep their world data with the world, in Hopline as well as in PermaLAN:
   `permalan-login-v1` message format stay unchanged for wire compatibility with PermaLAN 1.2.1.
   Keys live in `<gameDir>/hopline/keys/<worldKey>.json`; an existing `permalan/keys` file is
   copied once. Passwords are off by default in Hopline alone and are enabled from PermaLAN's world
-  settings UI, which also supplies the auth domain through `PlayerHooks.authContext`.
+  settings UI, which also supplies the auth domain through a provider registered with
+  `PlayerHooks.registerAuthContext`.
 - **Join policy.** `JoinPolicy` (`onlineMode`, `passwordsEnabled`, `skins`) lives in
   `<world>/hopline/settings.json` and is applied with `JoinPolicy.applyOnlineMode` (exactly what
   PermaLAN's `WorldSettingsApplier` did). `onlineMode=false` lets non-premium friends join; the
   Invite screen toggles it.
-- **Hooks.** `PlayerHooks.onPlayerJoined` is called from `PlayerListMixin` after a player joins
-  (`placeNewPlayer` TAIL); PermaLAN points it at its guest-link logic. Hopline's mixins use
-  `hopline$` handler/accessor names so they never clash with PermaLAN's on the same class.
+- **Hooks.** Mods register listeners with `PlayerHooks.registerAuthContext` /
+  `registerPlayerJoined` and `HoplineHooks.registerInviteHandledElsewhere`, and get a
+  `HookRegistration` to close. `PlayerHooks.firePlayerJoined` is called from `PlayerListMixin`
+  after a player joins (`placeNewPlayer` TAIL); PermaLAN registers its guest-link logic there.
+  Hopline's mixins use `hopline$` handler/accessor names so they never clash with PermaLAN's on
+  the same class.
 - A world that reopened with `<world>/hopline/identities.json` re-activates its players at
   `IntegratedServer` creation (no seeding); Hopline's own invite activates them and seeds the
   players already online.

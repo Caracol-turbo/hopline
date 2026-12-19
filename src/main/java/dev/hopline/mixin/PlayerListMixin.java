@@ -21,6 +21,6 @@ public abstract class PlayerListMixin {
     //?} else
     /*private void hopline$onPlayerJoin(Connection connection, ServerPlayer player, CallbackInfo ci) {*/
         SkinService.onJoinStatic(player);
-        PlayerHooks.getOnPlayerJoined().invoke(player);
+        PlayerHooks.firePlayerJoined(player);
     }
 }
