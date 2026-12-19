@@ -35,8 +35,8 @@ Compared in December 2026:
 
 Each combo publishes `dev.hopline:hopline-<loader>-<mc>:<version>` (the same jar players install, plus
 sources). `./gradlew publishToMavenLocal` for local work; `./gradlew publish` also writes a file
-repository to `build/repo`. PermaLAN depends on these coordinates and nests the jar (Fabric `include`,
-NeoForge `jarJar`), so players install one file. A composite build (`includeBuild`) was rejected: Loom's
+repository to `build/repo`. PermaLAN compiles against these coordinates and declares Hopline as a required dependency, not
+nested in its jar (user decision, 2026-12-19): players install PermaLAN + Hopline, like the Kotlin mod. A composite build (`includeBuild`) was rejected: Loom's
 remapping of included-build mods and Stonecutter's per-tree projects make it fragile, while plain
 Maven coordinates work the same locally, in CI and from a future public Maven repository.
 

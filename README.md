@@ -61,13 +61,13 @@ Join requests travel through the relay and ntfy.sh; no account and no server of 
 
 ## Hopline and PermaLAN
 
-[PermaLAN](https://github.com/Gnevoo/permalan) builds on Hopline to make worlds permanent: the world is stored in the players' own cloud and hosted by whoever is playing. PermaLAN bundles Hopline, so PermaLAN players install one file. Use Hopline alone when you only want to play together while the host is online.
+[PermaLAN](https://github.com/Gnevoo/permalan) builds on Hopline to make worlds permanent: the world is stored in the players' own cloud and hosted by whoever is playing. PermaLAN requires Hopline as a separate mod (like the Kotlin language mod), so PermaLAN players install both. Use Hopline alone when you only want to play together while the host is online.
 
 ## For developers
 
 Build with **JDK 25**: `./gradlew build` (all versions) or `./gradlew :1.21.1-fabric:build` (one version). Multi-version support comes from Stonecutter (see [DECISIONS.md](DECISIONS.md)).
 
-Maven artifacts: `./gradlew publishToMavenLocal` publishes `dev.hopline:hopline-<loader>-<mc>:<version>` (for example `dev.hopline:hopline-fabric-1.21.1:1.0.0`). Mods can depend on it and nest it (Fabric `include`, NeoForge `jarJar`).
+Maven artifacts: `./gradlew publishToMavenLocal` publishes `dev.hopline:hopline-<loader>-<mc>:<version>` (for example `dev.hopline:hopline-fabric-1.21.1:1.0.0`). Mods can depend on it at compile time and declare it as a required dependency.
 
 Developer system properties:
 
