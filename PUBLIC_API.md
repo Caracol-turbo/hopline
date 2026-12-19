@@ -173,3 +173,4 @@ change within the 1.x line.
 - `dev.hopline.util.str` — `JsonObject.str(name)`: field as a string when it is a JSON primitive, else null.
 - `dev.hopline.util.obj` — `JsonObject.obj(name)`: field as a JSON object, else null.
 - `dev.hopline.util.arr` — `JsonObject.arr(name)`: field as a JSON array, else null.
+- `dev.hopline.util.Loopback` — explicit IPv4 loopback: `Loopback.V4` is the `127.0.0.1` `InetAddress` (for sockets that must reach 127.0.0.1 even when the JVM prefers IPv6).

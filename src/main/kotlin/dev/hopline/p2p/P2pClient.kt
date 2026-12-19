@@ -2,7 +2,6 @@ package dev.hopline.p2p
 
 import dev.hopline.Hopline
 import dev.hopline.transport.Transport
-import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketException
 import java.security.PublicKey
@@ -427,7 +426,7 @@ class P2pClient(
         val eng = session.eng
         val sessionId = session.sessionId
         val ss = try {
-            ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+            ServerSocket(0, 50, dev.hopline.util.Loopback.V4)
         } catch (e: Exception) {
             Hopline.LOG.warn("Failed to bind P2P local TCP proxy: {}", e.message)
             close()
