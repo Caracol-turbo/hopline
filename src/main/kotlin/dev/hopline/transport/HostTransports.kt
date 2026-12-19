@@ -79,7 +79,7 @@ class HostTransports(
             val gateway = UpnpClient.discover() ?: return
             if (isStopped()) return
 
-            val mapping = UpnpClient.map(gateway, port, "PermaLAN $port") ?: return
+            val mapping = UpnpClient.map(gateway, port, "Hopline $port") ?: return
             if (isStopped()) {
                 safeUnmap(mapping)
                 return
@@ -130,7 +130,7 @@ class HostTransports(
         // Usually the same number as the game's TCP port, but UDP needs its own mapping.
         val voicePort = dev.hopline.p2p.VoiceChat.hostPort(port) ?: return
         val mapping = try {
-            UpnpClient.map(gateway, voicePort, "PermaLAN voice $voicePort", protocol = "UDP")
+            UpnpClient.map(gateway, voicePort, "Hopline voice $voicePort", protocol = "UDP")
         } catch (e: Exception) {
             Hopline.LOG.warn("UPnP voice chat port {} not mapped: {}", voicePort, e.message)
             null

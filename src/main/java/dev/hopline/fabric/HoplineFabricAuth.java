@@ -44,7 +44,7 @@ final class HoplineFabricAuth {
             AuthChallengePayload challenge = AuthHost.INSTANCE.challengeFor(server, profile, server.isSingleplayerOwner(dev.hopline.compat.Compat.keyOf(profile)));
             if (challenge == null) return;
             if (!ServerConfigurationNetworking.canSend(handler, AuthChallengePayload.TYPE)) {
-                handler.disconnect(Component.literal(Component.translatable("hopline.auth.required").getString())); // resolved here: the client has no PermaLAN lang file
+                handler.disconnect(Component.literal(Component.translatable("hopline.auth.required").getString())); // resolved here: the client may not have Hopline's lang file
                 return;
             }
             handler.addTask(new AuthTask(challenge));
@@ -122,7 +122,7 @@ final class HoplineFabricAuth {
 
         ServerLoginNetworking.registerGlobalReceiver(AuthChallengePayload.ID, (server, handler, understood, buf, synchronizer, responseSender) -> {
             if (!understood) {
-                // Resolved here: the client has no PermaLAN lang file.
+                // Resolved here: the client may not have Hopline's lang file.
                 handler.disconnect(Component.literal(Component.translatable("hopline.auth.required").getString()));
                 return;
             }

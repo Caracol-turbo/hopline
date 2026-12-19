@@ -125,7 +125,7 @@ class NtfySignalTest {
             assertTrue(latch.await(5, TimeUnit.SECONDS), "message must arrive within 5 s")
             assertEquals(sealed, received.get())
             val worker = Thread.getAllStackTraces().keys.firstOrNull { it.name == "Hopline-Ntfy" }
-            assertNotNull(worker, "subscriber thread must be named PermaLAN-Ntfy")
+            assertNotNull(worker, "subscriber thread must be named Hopline-Ntfy")
             subscriber.stop()
             assertEquals("stopped", subscriber.state)
             worker.join(3000)

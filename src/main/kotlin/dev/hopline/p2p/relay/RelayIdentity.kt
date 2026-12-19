@@ -12,7 +12,7 @@ import java.security.spec.X509EncodedKeySpec
 
 /**
  * This install's Ed25519 identity on the relays: [endpointId] is the raw 32-byte public key that
- * other peers address packets to. It only names us on the relay; PermaLAN's own end-to-end
+ * other peers address packets to. It only names us on the relay; Hopline's own end-to-end
  * encryption keys stay separate.
  */
 class RelayIdentity(private val keyPair: KeyPair) {

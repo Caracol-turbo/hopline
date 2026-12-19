@@ -35,7 +35,7 @@
   "hopline.auth.confirm": "Repeat the password",
   "hopline.auth.mismatch": "They don't match",
   "hopline.auth.checking": "Checking…",
-  "hopline.auth.required": "This PermaLAN world requires a player password (you need the PermaLAN mod).",
+  "hopline.auth.required": "This world requires a player password. Install the mod the host uses (Hopline or a mod built on it) to join.",
   "hopline.auth.failed": "Wrong password. If you forgot it, ask the host to reset it.",
   "hopline.skin.set": "%s's skin changed",
   "hopline.skin.reset": "Skin reset",

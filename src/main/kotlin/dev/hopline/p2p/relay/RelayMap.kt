@@ -11,11 +11,11 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * The relays PermaLAN may use and the choice of a "home" relay (the closest one).
+ * The relays Hopline may use and the choice of a "home" relay (the closest one).
  *
  * By default these are the public relays run by n0 for iroh (https://www.iroh.computer). n0 offers
  * them free, without an account, for development and hobby use, rate limited and without an
- * uptime guarantee. PermaLAN uses them mainly to exchange connection details, and for game traffic
+ * uptime guarantee. Hopline uses them mainly to exchange connection details, and for game traffic
  * only when no direct path works. The list can be replaced (system property
  * `hopline.relays`, comma-separated URLs) with a self-hosted iroh-relay or a paid one; an
  * optional token (`hopline.relay.token`) is sent as `Authorization: Bearer`.

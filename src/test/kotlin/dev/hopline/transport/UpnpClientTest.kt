@@ -143,13 +143,13 @@ class UpnpClientTest {
             listOf(
                 "NewRemoteHost" to "",
                 "NewExternalPort" to "25565",
-                "NewPortMappingDescription" to "PermaLAN & <test>",
+                "NewPortMappingDescription" to "Hopline & <test>",
             ),
         )
         assertTrue(envelope.contains("<u:AddPortMapping xmlns:u=\"urn:schemas-upnp-org:service:WANIPConnection:1\">"))
         assertTrue(envelope.contains("<NewRemoteHost></NewRemoteHost>"))
         assertTrue(envelope.contains("<NewExternalPort>25565</NewExternalPort>"))
-        assertTrue(envelope.contains("<NewPortMappingDescription>PermaLAN &amp; &lt;test&gt;</NewPortMappingDescription>"))
+        assertTrue(envelope.contains("<NewPortMappingDescription>Hopline &amp; &lt;test&gt;</NewPortMappingDescription>"))
     }
 
     @Test

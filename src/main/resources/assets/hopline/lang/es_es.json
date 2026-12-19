@@ -35,7 +35,7 @@
   "hopline.auth.confirm": "Repite la contraseña",
   "hopline.auth.mismatch": "No coinciden",
   "hopline.auth.checking": "Comprobando…",
-  "hopline.auth.required": "Este mundo PermaLAN pide contraseña de jugador (necesitas el mod PermaLAN).",
+  "hopline.auth.required": "Este mundo pide contraseña de jugador. Instala el mod que usa el anfitrión (Hopline o uno basado en él) para entrar.",
   "hopline.auth.failed": "Contraseña incorrecta. Si la olvidaste, pide al anfitrión que la restablezca.",
   "hopline.skin.set": "Skin de %s cambiada",
   "hopline.skin.reset": "Skin restablecida",

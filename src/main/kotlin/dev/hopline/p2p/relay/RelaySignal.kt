@@ -1,7 +1,7 @@
 package dev.hopline.p2p.relay
 
 /**
- * PermaLAN's own messages sent through a relay, as opposed to session traffic. A signaling message
+ * Hopline's own messages sent through a relay, as opposed to session traffic. A signaling message
  * is `0x50 'P'`, a kind byte, then the text already sealed with the world's signaling key (the
  * same sealed text ntfy carries), so the relay never sees candidates or keys in the clear.
  */

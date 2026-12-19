@@ -511,7 +511,7 @@ fun resourceId(namespace: String, path: String): ResourceLocation =
     /*ResourceLocation(namespace, path)*/
 
 /**
- * Sends one of PermaLAN's own S2C play packets. From 1.20.5 the payload is a CustomPacketPayload;
+ * Sends one of Hopline's own S2C play packets. From 1.20.5 the payload is a CustomPacketPayload;
  * before, the packet carries the id and the bytes [write] produces.
  */
 fun sendCustomPayload(player: net.minecraft.server.level.ServerPlayer, id: ResourceLocation, payload: Any, write: (net.minecraft.network.FriendlyByteBuf) -> Unit) {

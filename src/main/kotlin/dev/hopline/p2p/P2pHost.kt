@@ -287,7 +287,7 @@ class P2pHost(
                     Hopline.LOG.info("P2P UPnP: no UPnP router found")
                     return@Thread
                 }
-                val mapping = UpnpClient.map(gateway, port, "PermaLAN P2P", protocol = "UDP")
+                val mapping = UpnpClient.map(gateway, port, "Hopline P2P", protocol = "UDP")
                 if (mapping == null) {
                     P2pDiagnostics.upnp = "refused"
                     Hopline.LOG.info("P2P UPnP: router refused the UDP mapping")

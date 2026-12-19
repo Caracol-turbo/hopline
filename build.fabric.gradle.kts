@@ -150,7 +150,7 @@ publishMods {
 }
 
 // Maven artifacts, one per Minecraft version and loader: dev.hopline:hopline-fabric-<mc>:<version>.
-// PermaLAN consumes them (jar-in-jar). `./gradlew publishToMavenLocal` for local development;
+// Mods built on Hopline compile against them (jar-in-jar). `./gradlew publishToMavenLocal` for local development;
 // `./gradlew publish` also writes a file repository to build/repo (the root build directory).
 publishing {
     publications {
