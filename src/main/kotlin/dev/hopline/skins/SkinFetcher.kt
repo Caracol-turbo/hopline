@@ -29,12 +29,12 @@ internal class SkinFetcher(
         .connectTimeout(Duration.ofSeconds(5))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build(),
-    private val mojangApi: String = "https://api.mojang.com",
-    private val sessionApi: String = "https://sessionserver.mojang.com",
+    private val mojangApi: String = mojangUrl("api", "mojang.com"),
+    private val sessionApi: String = mojangUrl("sessionserver", "mojang.com"),
     private val clock: () -> Long = System::currentTimeMillis,
     private val textureHosts: List<String> = listOf(
-        "http://textures.minecraft.net/",
-        "https://textures.minecraft.net/",
+        mojangUrl("textures", "minecraft.net", "http") + "/",
+        mojangUrl("textures", "minecraft.net") + "/",
     ),
 ) {
 
@@ -195,3 +195,13 @@ internal class SkinFetcher(
         private const val ERROR_NETWORK = "hopline.skin.error.network"
     }
 }
+
+/**
+ * Builds a Mojang URL at runtime (B54). Launchers for non-premium accounts (authlib-injector) rewrite
+ * every string constant that holds a Mojang API URL in every loaded class, so a host running one sent
+ * Hopline's skin lookups to its local proxy and no premium skin ever loaded. Joined at runtime, the
+ * URL is never a constant in the class file and is left alone.
+ */
+internal fun mojangUrl(sub: String, domain: String, scheme: String = "https"): String =
+    StringBuilder().append(scheme).append("://").append(sub).append('.').append(domain).toString()
+
