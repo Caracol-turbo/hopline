@@ -43,6 +43,22 @@ object RelayMap {
     var lastPick: RelayPick? = null
         private set
 
+    /** Latencies measured by the last [pickHome], in milliseconds (`null` = no reply); empty before the first. */
+    @Volatile
+    var lastLatencies: Map<String, Long?> = emptyMap()
+        private set
+
+    /**
+     * True when the last [pickHome] did not choose one of our own relays because none of them answered,
+     * while they are in the map: typical of a probe sent while the network was still waking up.
+     */
+    fun ownRelayUnanswered(): Boolean {
+        val pick = lastPick ?: return false
+        if (pick.reason == PickReason.PREFERRED) return false
+        val own = lastLatencies.filterKeys { isOwnRelay(it) }
+        return own.isNotEmpty() && own.values.all { it == null }
+    }
+
     /** One relay and what it needs: its URL, region ("eu", "us", "ap" or null) and optional access token. */
     data class RelayEntry(val url: String, val region: String?, val token: String? = null)
 
@@ -226,6 +242,7 @@ object RelayMap {
             },
         )
         val pick = chooseDetailed(latencies, TimeZone.getDefault().id) ?: RelayPick(toProbe.first(), null, PickReason.NO_REPLY)
+        lastLatencies = latencies
         lastPick = pick
         val home = pick.url
         if (pick.latencyMs == null) {

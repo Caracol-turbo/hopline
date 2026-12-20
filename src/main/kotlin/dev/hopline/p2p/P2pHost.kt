@@ -198,7 +198,14 @@ class P2pHost(
         keyPair: KeyPair,
         candidates: List<Candidate>,
     ): dev.hopline.p2p.relay.RelayClient? = try {
-        val home = dev.hopline.p2p.relay.RelayMap.pickHome()
+        var home = dev.hopline.p2p.relay.RelayMap.pickHome()
+        if (home != null && dev.hopline.p2p.relay.RelayMap.ownRelayUnanswered()) {
+            // Our relays did not answer the first probe (often a cold network right after launch):
+            // probe once more before the relay goes into the offer, where it can no longer change.
+            Thread.sleep(START_REPROBE_DELAY_MS)
+            Hopline.LOG.info("Own relay did not answer; probing the relays again")
+            home = dev.hopline.p2p.relay.RelayMap.pickHome() ?: home
+        }
         if (home == null) {
             null
         } else {
@@ -757,6 +764,7 @@ class P2pHost(
         const val KEEPALIVE_INTERVAL_MS = 15_000L
         private const val MAX_RELAY_RESTARTS = 2
         private const val RELAY_RECHECK_DELAY_MS = 45_000L
+        private const val START_REPROBE_DELAY_MS = 2_000L
         private const val STOP_DRAIN_TIMEOUT_MS = 1_500L
         val keepaliveRng = java.security.SecureRandom()
         private const val KEY_FILE_SIZE = Crypto.PRIVATE_KEY_SIZE + Crypto.PUBLIC_KEY_SIZE
