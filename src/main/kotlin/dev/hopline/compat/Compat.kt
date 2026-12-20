@@ -579,6 +579,8 @@ fun connectToServer(
     address: net.minecraft.client.multiplayer.resolver.ServerAddress,
     data: net.minecraft.client.multiplayer.ServerData,
 ) {
+    // Every Hopline/PermaLAN join comes through here: mask vanilla's "Connecting to <ip>" line (B11).
+    dev.hopline.client.ConnectLogMask.arm(address.host, address.port)
     //? if >=1.20.5 {
     net.minecraft.client.gui.screens.ConnectScreen.startConnecting(screen, mc, address, data, false, null)
     //?} else

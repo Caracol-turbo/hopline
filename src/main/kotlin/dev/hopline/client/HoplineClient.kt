@@ -95,6 +95,7 @@ object HoplineClient {
 
     @JvmStatic
     fun init() {
+        ConnectLogMask.install()
         InviteSchemes.register(HopScheme)
         UpdateChecker.register("hopline", "Hopline", "Gnevoo/hopline", "hopline")
         HostStatusSources.register(hostStatusSource)
