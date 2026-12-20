@@ -45,6 +45,11 @@ object HoplineClient {
     @Volatile
     var lastJoinWasInvite: Boolean = false
 
+    /** Translation key of the reason of the last disconnect screen (e.g. "multiplayer.disconnect.server_shutdown"), or null. */
+    @JvmStatic
+    @Volatile
+    var lastDisconnectReasonKey: String? = null
+
     @JvmStatic
     fun init() {
         InviteSchemes.register(HopScheme)

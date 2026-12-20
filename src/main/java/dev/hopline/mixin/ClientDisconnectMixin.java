@@ -24,8 +24,10 @@ public abstract class ClientDisconnectMixin {
         if (nextScreen instanceof DisconnectedScreen) {
             HoplineClient.setLastJoinWasInvite(false);
             DisconnectionDetails details = ((HoplineDisconnectedScreenAccessor) nextScreen).hopline$details();
-            if (details.reason().getContents() instanceof TranslatableContents contents
-                    && "hopline.auth.failed".equals(contents.getKey())) {
+            String reasonKey = details.reason().getContents() instanceof TranslatableContents contents
+                    ? contents.getKey() : null;
+            HoplineClient.setLastDisconnectReasonKey(reasonKey);
+            if ("hopline.auth.failed".equals(reasonKey)) {
                 AuthClient.INSTANCE.onDisconnectReason("hopline.auth.failed", AuthClient.worldKey());
             }
         }
@@ -37,8 +39,11 @@ public abstract class ClientDisconnectMixin {
         SkinCache.INSTANCE.clear();
         if (screen instanceof DisconnectedScreen) {
             HoplineClient.setLastJoinWasInvite(false);
-            if (((HoplineDisconnectedScreenAccessor) screen).hopline$reason().getContents() instanceof TranslatableContents contents
-                    && "hopline.auth.failed".equals(contents.getKey())) {
+            net.minecraft.network.chat.Component reason = ((HoplineDisconnectedScreenAccessor) screen).hopline$reason();
+            String reasonKey = reason.getContents() instanceof TranslatableContents contents
+                    ? contents.getKey() : null;
+            HoplineClient.setLastDisconnectReasonKey(reasonKey);
+            if ("hopline.auth.failed".equals(reasonKey)) {
                 AuthClient.INSTANCE.onDisconnectReason("hopline.auth.failed", AuthClient.worldKey());
             }
         }
