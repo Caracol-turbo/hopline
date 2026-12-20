@@ -276,6 +276,13 @@ fun openUrlClick(url: String): ClickEvent =
     *///?} else
     ClickEvent(ClickEvent.Action.OPEN_URL, url)
 
+/** Runs [command] (with its leading slash) when clicked; client commands are handled by the mod loader. */
+fun runCommandClick(command: String): ClickEvent =
+    //? if >=1.21.5 {
+    /*ClickEvent.RunCommand(command)
+    *///?} else
+    ClickEvent(ClickEvent.Action.RUN_COMMAND, command)
+
 fun copyClick(text: String): ClickEvent =
     //? if >=1.21.5 {
     /*ClickEvent.CopyToClipboard(text)

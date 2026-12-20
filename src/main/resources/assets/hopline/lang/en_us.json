@@ -132,5 +132,10 @@
   "hopline.status.p2p.via": " (via %s)",
   "hopline.status.p2p.result_connected": "connected",
   "hopline.status.p2p.result_failed": "failed",
-  "hopline.status.p2p.result_no_answer": "no answer"
+  "hopline.status.p2p.result_no_answer": "no answer",
+  "hopline.join.via": "Connecting through %s…",
+  "hopline.hint.dont_show": "[Don't show again]",
+  "hopline.hint.dont_show_button": "Don't show again",
+  "hopline.hint.off": "Hopline will no longer show %s tips.",
+  "hopline.hint.slow_players": "On a slow relay: %s"
 }

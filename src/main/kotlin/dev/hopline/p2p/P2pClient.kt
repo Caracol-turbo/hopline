@@ -22,7 +22,7 @@ class P2pClient(
     private val peerName: String? = null,
     private val includeLoopback: Boolean = false,
     private val candidateTransform: ((List<Candidate>) -> List<Candidate>)? = null,
-) {
+) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val nextConv = AtomicLong(1L)
 
@@ -465,6 +465,9 @@ class P2pClient(
 
     fun stats(): P2pSessionStats? = engine?.stats()?.firstOrNull()
 
+    /** Health of the relay this session uses, or null before the engine starts. */
+    fun relayHealth(): RelayHealth? = engine?.relayHealth()
+
     /**
      * Tells the host over ntfy (same topic/key as the join request) that this guest could not
      * establish P2P, so the host knows. Publishes on a daemon thread; never throws.
@@ -501,7 +504,7 @@ class P2pClient(
     @Volatile
     private var voiceBridge: GuestVoiceBridge? = null
 
-    fun close() {
+    override fun close() {
         if (!closed.compareAndSet(false, true)) return
         connectFuture?.complete(false)
         try {

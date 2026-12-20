@@ -7,10 +7,14 @@ import dev.hopline.invite.HopInvite
 import dev.hopline.invite.HopInviteCodec
 import dev.hopline.p2p.P2pHost
 import dev.hopline.transport.HostTransports
+import dev.hopline.api.transport.HostedRoute
 import dev.hopline.transport.Transport
+import dev.hopline.api.transport.HoplineTransport
+import dev.hopline.api.transport.HoplineTransports
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Shares one running world: its LAN port reachable over LAN/UPnP ([HostTransports]) and P2P
@@ -47,7 +51,25 @@ internal object HoplineHost {
         var upnpFinished: Boolean = false
             internal set
 
-        fun transports(): List<Transport> = hostTransports.current() + listOfNotNull(p2pTransport)
+        /** Host sides of the registered [HoplineTransports], once each one started. */
+        internal val hosted = CopyOnWriteArrayList<Pair<HoplineTransport, HostedRoute>>()
+
+        /** True once every registered [HoplineTransport] started hosting or gave up. */
+        @Volatile
+        var providersFinished: Boolean = false
+            internal set
+
+        fun transports(): List<Transport> =
+            hostTransports.current() + listOfNotNull(p2pTransport) + providerTransports()
+
+        private fun providerTransports(): List<Transport> = hosted.flatMap { (provider, host) ->
+            runCatching { host.addresses() }.getOrDefault(emptyList()).take(MAX_ADDRESSES_PER_PROVIDER)
+                .map { Transport(provider.type, it) }
+        }
+
+        /** Whether [provider] is hosting this world with at least one invite address. */
+        internal fun isHostedBy(provider: HoplineTransport): Boolean =
+            hosted.any { it.first === provider && runCatching { it.second.addresses().isNotEmpty() }.getOrDefault(false) }
 
         /** The current `hop1:` code, or null while no transport is known yet. Reading it does not count as sharing it. */
         fun inviteCode(): String? {
@@ -88,6 +110,7 @@ internal object HoplineHost {
         synchronized(lock) { session = s }
         transports.onUpnpFinished = { s.upnpFinished = true }
         transports.start()
+        startProviders(s)
         Thread({
             val host = P2pHost(store = null, roomId = room, lanPort = port, keyFile = keyDir.resolve("p2p-key"), useUpnp = true)
             host.onRelayChanged = { s.p2pTransport = it }
@@ -124,7 +147,43 @@ internal object HoplineHost {
             Hopline.LOG.warn("Hopline: P2P host stop failed: {}", e.message)
         }
         s.hostTransports.stop()
+        for ((provider, host) in s.hosted) {
+            try {
+                host.close()
+            } catch (e: Throwable) {
+                Hopline.LOG.warn("Hopline: {} host stop failed: {}", provider.displayName, e.toString())
+            }
+        }
+        s.hosted.clear()
         Hopline.LOG.info("Hopline: stopped sharing '{}'", s.worldName)
+    }
+
+    /** Starts the host side of every registered [HoplineTransport] the host transport flag allows. */
+    private fun startProviders(s: Session) {
+        val only = dev.hopline.DevFlags.typeList(dev.hopline.DevFlags.HOST_TRANSPORTS)
+        val providers = HoplineTransports.all().filter { only == null || it.type in only }
+        if (providers.isEmpty()) {
+            s.providersFinished = true
+            return
+        }
+        Thread({
+            for (provider in providers) {
+                val host = try {
+                    provider.startHosting(s.port)
+                } catch (e: Throwable) {
+                    Hopline.LOG.warn("Hopline: {} could not host: {}", provider.displayName, e.toString())
+                    null
+                } ?: continue
+                if (s.stopped) {
+                    runCatching { host.close() }
+                    continue
+                }
+                s.hosted.add(provider to host)
+                // stop() may have run between the check and the add.
+                if (s.stopped && s.hosted.remove(provider to host)) runCatching { host.close() }
+            }
+            s.providersFinished = true
+        }, "Hopline-Providers-Start").apply { isDaemon = true }.start()
     }
 
     /** The world's room id from `<world>/hopline.json`, created on first use. */
@@ -150,4 +209,7 @@ internal object HoplineHost {
     }
 
     const val ROOM_FILE = "hopline.json"
+
+    /** Keeps invites under [dev.hopline.invite.HopInviteCodec]'s transport limit. */
+    private const val MAX_ADDRESSES_PER_PROVIDER = 2
 }

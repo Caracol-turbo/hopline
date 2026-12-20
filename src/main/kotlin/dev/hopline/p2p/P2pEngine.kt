@@ -23,6 +23,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+/** See [P2pEngine.relayHealth]. */
+data class RelayHealth(val ownRelay: Boolean, val rateLimited: Boolean, val throttledForMs: Long)
+
 data class P2pSessionStats(
     val sessionId: Int,
     val peerName: String,
@@ -158,6 +161,8 @@ internal class P2pEngine {
         relayPacing = RelayMap.pacingFor(relayUrl)
         relayBacklog = backlog
         relayRate = RelayRateControl({ System.currentTimeMillis() }, relayPacing.minFactor)
+        relayOwn = relayUrl != null && RelayMap.isOwnRelay(relayUrl)
+        relayThrottledSinceMs = 0L
         val label = relayUrl
             ?.takeIf { url -> runCatching { URI(url.trim()).host }.getOrNull() != null }
             ?.let { RelayMap.regionOf(it) }
@@ -179,6 +184,29 @@ internal class P2pEngine {
     private var relayRate = RelayRateControl({ System.currentTimeMillis() }, RelayMap.N0_PACING.minFactor)
     private val relayLimited = AtomicBoolean(false)
 
+    /** The attached relay is one of ours (not n0's public relays). */
+    @Volatile
+    private var relayOwn = false
+
+    /** Since when the relay pacer runs below full rate, or 0. */
+    @Volatile
+    private var relayThrottledSinceMs = 0L
+
+    /** Health of the attached relay, for the slow-relay advice ([dev.hopline.join.SlowRelay]). */
+    fun relayHealth(): RelayHealth {
+        val since = relayThrottledSinceMs
+        val throttledFor = if (since == 0L) 0L else (System.currentTimeMillis() - since).coerceAtLeast(0L)
+        return RelayHealth(relayOwn, relayLimited.get(), throttledFor)
+    }
+
+    private fun noteRelayFactor(factor: Double) {
+        if (factor < 1.0) {
+            if (relayThrottledSinceMs == 0L) relayThrottledSinceMs = System.currentTimeMillis()
+        } else {
+            relayThrottledSinceMs = 0L
+        }
+    }
+
     /** Hard-cap drops of bulk relay datagrams, for the once-per-10-s warning. */
     private var relayDroppedSinceWarn = 0
     private var relayDropWarnLogged = false
@@ -188,6 +216,7 @@ internal class P2pEngine {
     fun onRelayLimited(limited: Boolean) {
         relayRate.onLimited(limited)
         relayRateFactor = relayRate.factor()
+        noteRelayFactor(relayRateFactor)
         if (relayLimited.getAndSet(limited) != limited) {
             if (limited) {
                 val kbPerSec = (relayPacing.bytesPerSec * relayRateFactor / 1024.0).toInt()
@@ -1236,6 +1265,7 @@ internal class P2pEngine {
         relayRate.tick()
         val rateFactor = relayRate.factor()
         relayRateFactor = rateFactor
+        noteRelayFactor(rateFactor)
         if (session.relayQueue.isEmpty() && session.relayPriority.isEmpty()) return
         val elapsed = (nowNs - session.relayTokensAtNs).coerceAtLeast(0L)
         session.relayTokensAtNs = nowNs

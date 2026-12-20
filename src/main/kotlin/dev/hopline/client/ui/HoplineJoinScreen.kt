@@ -65,6 +65,7 @@ internal class HoplineJoinScreen(
                         )
                     },
                     onP2pClient = { pending = it },
+                    onProvider = { name -> status = Component.translatable("hopline.join.via", name) },
                 )
             } catch (e: Exception) {
                 Hopline.LOG.warn("Hopline join failed: {}", e.message)
@@ -72,7 +73,7 @@ internal class HoplineJoinScreen(
             }
             mc.execute {
                 if (cancelled) {
-                    route?.p2p?.close()
+                    route?.close()
                     return@execute
                 }
                 if (route == null) {
@@ -81,7 +82,7 @@ internal class HoplineJoinScreen(
                     button?.message = Component.translatable("gui.back")
                     return@execute
                 }
-                route.p2p?.let { ActiveTunnel.set(it) }
+                route.closeable?.let { ActiveTunnel.set(it) }
                 HoplineClient.lastJoinWasInvite = true
                 connectToServer(
                     parent ?: TitleScreen(),
