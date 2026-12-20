@@ -536,19 +536,28 @@ class P2pLoopbackTest {
         val payload = ByteArray(64 * 1024).also { Random(2027L).nextBytes(it) }
 
         val serverSocket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        // Serves every connection the same way: another connection reaching the port first (as under a loaded
+        // build) must not leave the bridge's connection waiting unaccepted in the backlog.
         val serverThread = Thread({
-            try {
-                serverSocket.use { server ->
-                    server.accept().use { conn ->
-                        conn.getOutputStream().apply {
-                            write(payload)
-                            flush()
-                        }
-                        Thread.sleep(200L)
-                        // Close without shutdownOutput: the server never drains the guest's bytes.
-                    }
+            while (!serverSocket.isClosed) {
+                val conn = try {
+                    serverSocket.accept()
+                } catch (_: Exception) {
+                    break
                 }
-            } catch (_: Exception) {
+                Thread({
+                    try {
+                        conn.use { c ->
+                            c.getOutputStream().apply {
+                                write(payload)
+                                flush()
+                            }
+                            Thread.sleep(200L)
+                            // Close without shutdownOutput: the server never drains the guest's bytes.
+                        }
+                    } catch (_: Exception) {
+                    }
+                }, "Test-Server-Conn").apply { isDaemon = true; start() }
             }
         }, "Test-Server-Writer").apply { isDaemon = true; start() }
 
@@ -622,6 +631,7 @@ class P2pLoopbackTest {
         } finally {
             client.close()
             host.stop()
+            runCatching { serverSocket.close() }
         }
     }
 

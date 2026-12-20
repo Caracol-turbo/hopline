@@ -33,6 +33,16 @@ object SkinService {
 
     private val index = ConcurrentHashMap<String, SkinChoice>()
     private val pngCache = ConcurrentHashMap<String, ByteArray>()
+
+    /**
+     * Automatic (Mojang, by name) skins fetched this session, by lower-case name. They are not stored in
+     * the world's skin index, so without this a player who joins later never received them: guests saw a
+     * host with an automatic skin as the default skin (B42).
+     */
+    private val autoByName = ConcurrentHashMap<String, SkinChoice>()
+
+    /** Names with no Mojang skin this session, so each join doesn't ask Mojang again. */
+    private val autoMissing = ConcurrentHashMap.newKeySet<String>()
     private val fetcher = SkinFetcher()
 
     private val lastChange = ConcurrentHashMap<UUID, Long>()
@@ -52,6 +62,8 @@ object SkinService {
             this.settings = settings
             index.clear()
             pngCache.clear()
+            autoByName.clear()
+            autoMissing.clear()
             lastChange.clear()
             generation
         }
@@ -80,6 +92,8 @@ object SkinService {
             settings = SkinSettings()
             index.clear()
             pngCache.clear()
+            autoByName.clear()
+            autoMissing.clear()
             lastChange.clear()
         }
     }
@@ -121,7 +135,8 @@ object SkinService {
 
                 for ((uuid, name) in others) {
                     if (generation != gen || !settings.skinsEnabled) return@execute
-                    val choice = index[name.lowercase(Locale.ROOT)] ?: continue
+                    val otherKey = name.lowercase(Locale.ROOT)
+                    val choice = index[otherKey] ?: autoByName[otherKey] ?: autoSkinFor(name) ?: continue
                     val png = pngFor(storeNow, choice.sha256) ?: continue
                     SkinNet.send(player, SkinPayload(uuid, choice.model, png))
                 }
@@ -137,13 +152,12 @@ object SkinService {
                         model = choice.model
                     }
                 }
-                if (png == null && settings.autoSkins) {
-                    try {
-                        val fetched = fetcher.fromMojang(selfName)
-                        pngCache[fetched.sha256] = fetched.png
-                        png = fetched.png
-                        model = fetched.model
-                    } catch (_: SkinFetchException) {
+                if (png == null) {
+                    val auto = autoByName[key] ?: autoSkinFor(selfName)
+                    val autoPng = auto?.let { pngCache[it.sha256] }
+                    if (auto != null && autoPng != null) {
+                        png = autoPng
+                        model = auto.model
                     }
                 }
                 val skinPng = png
@@ -159,6 +173,25 @@ object SkinService {
             } catch (e: Exception) {
                 Hopline.LOG.warn("Skin join handling failed for {}: {}", selfName, e.message)
             }
+        }
+    }
+
+    /**
+     * The automatic skin for [name] when automatic skins are on: fetched from Mojang once per session and
+     * remembered in [autoByName]; null when off or the name has no Mojang skin. Runs on [executor].
+     */
+    private fun autoSkinFor(name: String): SkinChoice? {
+        if (!settings.autoSkins) return null
+        val key = name.lowercase(Locale.ROOT)
+        autoByName[key]?.let { return it }
+        if (key in autoMissing) return null
+        return try {
+            val fetched = fetcher.fromMojang(name)
+            pngCache[fetched.sha256] = fetched.png
+            SkinChoice("mojang:$name", fetched.model, fetched.sha256).also { autoByName[key] = it }
+        } catch (_: SkinFetchException) {
+            autoMissing.add(key)
+            null
         }
     }
 
