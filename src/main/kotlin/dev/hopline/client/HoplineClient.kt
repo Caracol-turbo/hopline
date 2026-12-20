@@ -2,6 +2,10 @@ package dev.hopline.client
 
 import dev.hopline.Hopline
 import dev.hopline.HoplineHooks
+import dev.hopline.client.status.HostStatusSource
+import dev.hopline.client.status.HostStatusSources
+import dev.hopline.client.status.StatusPlayer
+import dev.hopline.client.status.StatusPlayers
 import dev.hopline.client.ui.InviteScreen
 import dev.hopline.compat.chatMessage
 import dev.hopline.compat.currentScreen
@@ -57,10 +61,42 @@ object HoplineClient {
     @Volatile
     private var lastStoppedServer: Any? = null
 
+    /** Hopline's own status source: active while HoplineHost shares the current world. */
+    private val hostStatusSource = object : HostStatusSource {
+        override fun isActive(): Boolean = HoplineHost.current() != null
+
+        override fun routes(): List<String> {
+            val session = HoplineHost.current() ?: return emptyList()
+            return session.transports().map { routeName(it.type) }.distinct()
+        }
+
+        override fun players(): List<StatusPlayer> {
+            val session = HoplineHost.current() ?: return emptyList()
+            val server = session.server as? IntegratedServer ?: return emptyList()
+            val mc = Minecraft.getInstance()
+            return StatusPlayers.collect(server, mc.user.profileId, session.p2pHost?.stats() ?: emptyList())
+        }
+
+        override fun inviteCode(): String? = HoplineHost.current()?.inviteCode()
+
+        override fun onInviteShared() {
+            HoplineHost.current()?.markInviteShared()
+        }
+    }
+
+    private fun routeName(type: String): String = when (type) {
+        "lan" -> "LAN"
+        "upnp" -> "UPnP"
+        "p2p" -> "P2P"
+        "tailscale" -> "Tailscale"
+        else -> type
+    }
+
     @JvmStatic
     fun init() {
         InviteSchemes.register(HopScheme)
         UpdateChecker.register("hopline", "Hopline", "Gnevoo/hopline", "hopline")
+        HostStatusSources.register(hostStatusSource)
     }
 
     private val nextTickActions = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()

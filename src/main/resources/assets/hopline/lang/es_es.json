@@ -75,5 +75,10 @@
   "hopline.update.ignore": "Ignorar esta versión",
   "hopline.update.modrinth": "Página de Modrinth",
   "hopline.update.check": "Buscar actualizaciones",
-  "hopline.update.check.tooltip": "Una vez al día pregunta a GitHub si hay una versión nueva. No se envía nada más."
+  "hopline.update.check.tooltip": "Una vez al día pregunta a GitHub si hay una versión nueva. No se envía nada más.",
+  "hopline.status.via.local": "local",
+  "hopline.status.via.tunnel": "túnel",
+  "hopline.status.via.internet": "Internet",
+  "hopline.status.via.p2p_direct": "P2P directa (%s)",
+  "hopline.status.via.p2p_relay": "P2P por relay"
 }

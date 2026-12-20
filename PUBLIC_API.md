@@ -22,6 +22,17 @@ change within the 1.x line.
 - `dev.hopline.client.HoplineClient.openNextTick(Runnable)` — runs the action on the client thread on a later tick, once no chat screen is open; commands typed in chat must open screens through it.
 - `dev.hopline.client.InviteFields` — invite codes in vanilla's server screens for every registered `InviteScheme`: masking, paste clean-up, entry naming, adding to the server list, and routing joins and pings (`revealInvites`, `maskedInvite`, `addToList`, ...).
 
+## dev.hopline.client.status
+
+- `dev.hopline.client.status.StatusPlayer` — one player row of the status screen (`name`, `route`, `rttMs`, null when latency is unknown).
+- `dev.hopline.client.status.HostStatusSource` — what the mod hosting the current world exposes to the status screen (`isActive`, `routes`, `players`, `inviteCode`, `onInviteShared`).
+- `dev.hopline.client.status.StatusButton` — a button a section adds to the status screen's bottom row (`label`, `onPress`).
+- `dev.hopline.client.status.StatusColumn` — which column a section prefers when the screen is wide enough for two (`LEFT`, `RIGHT`).
+- `dev.hopline.client.status.StatusSectionProvider` — a section of the status screen (`id`, `order`, `column`, `visible`, `title`, `draw`, `buttons`).
+- `dev.hopline.client.status.HostStatusSources` — registry of host status sources (`register`, `active`).
+- `dev.hopline.client.status.StatusSections` — registry of status screen sections (`register`, `visibleSorted`).
+- `dev.hopline.client.status.StatusPlayers` — builds the player rows of the status screen from a running integrated server (`collect`).
+
 ## dev.hopline.client.ui
 
 - `dev.hopline.client.ui.HoplineScreen` — public base screen that darkens whatever is behind so text stays readable, with the shared text colours (`BACKGROUND_DIM_COLOR`, `TEXT`, `MUTED`, `GOOD`, `AMBER`, `ERROR`).
