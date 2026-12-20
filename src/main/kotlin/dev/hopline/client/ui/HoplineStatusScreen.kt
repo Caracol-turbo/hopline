@@ -184,6 +184,49 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         return true
     }
 
+    //? if >=1.21.9 {
+    /*override fun mouseClicked(event: net.minecraft.client.input.MouseButtonEvent, doubleClick: Boolean): Boolean =
+        onMouseClick(event.x(), event.y(), event.button()) || super.mouseClicked(event, doubleClick)
+    *///?} else {
+    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean =
+        onMouseClick(mouseX, mouseY, button) || super.mouseClicked(mouseX, mouseY, button)
+    //?}
+
+    /** Clicking the ▲ or ▼ scroll arrow scrolls the body by its visible height minus one line. */
+    private fun onMouseClick(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        if (button != 0) return false
+        val max = maxScroll()
+        if (max <= 0) return false
+        val update = UpdateChecker.available().firstOrNull()
+        val shift = if (update != null) NOTICE_SHIFT else 0
+        val panelW = panelWidth()
+        val panelLeft = width / 2 - panelW / 2
+        val bodyTop = panelTop(shift) + PANEL_PAD
+        val bodyBottom = panelBottom(shift) - PANEL_PAD
+        if (bodyBottom <= bodyTop) return false
+        scrollOffset = scrollOffset.coerceIn(0, max)
+        val trackX = panelLeft + panelW - PANEL_PAD + 2
+        val step = ((bodyBottom - bodyTop) - (font.lineHeight + 3)).coerceAtLeast(0)
+        if (step <= 0) return false
+        if (scrollOffset > 0 && inArrow(mouseX, mouseY, arrowX(trackX, ARROW_UP), bodyTop, ARROW_UP)) {
+            scrollOffset = (scrollOffset - step).coerceIn(0, max)
+            return true
+        }
+        if (scrollOffset < max && inArrow(mouseX, mouseY, arrowX(trackX, ARROW_DOWN), bodyBottom - font.lineHeight, ARROW_DOWN)) {
+            scrollOffset = (scrollOffset + step).coerceIn(0, max)
+            return true
+        }
+        return false
+    }
+
+    /** True when ([mouseX], [mouseY]) is inside the glyph [arrow]'s box plus [ARROW_PAD] px. */
+    private fun inArrow(mouseX: Double, mouseY: Double, x: Int, y: Int, arrow: String): Boolean =
+        mouseX >= x - ARROW_PAD && mouseX < x + font.width(arrow) + ARROW_PAD &&
+            mouseY >= y - ARROW_PAD && mouseY < y + font.lineHeight + ARROW_PAD
+
+    /** Left x of the scroll [arrow] glyph, at least [ARROW_GAP] px left of the scrollbar track. */
+    private fun arrowX(trackX: Int, arrow: String): Int = trackX - ARROW_GAP - font.width(arrow)
+
     private fun maxScroll(): Int {
         val update = UpdateChecker.available().firstOrNull()
         val shift = if (update != null) NOTICE_SHIFT else 0
@@ -297,12 +340,11 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         val thumbHeight = maxOf(12, trackHeight * viewHeight / contentHeight).coerceAtMost(trackHeight)
         val thumbY = bodyTop + (trackHeight - thumbHeight) * scrollOffset / maxScroll
         guiGraphics.fill(trackX, thumbY, trackX + SCROLLBAR_WIDTH, thumbY + thumbHeight, 0xFFC0C0C0.toInt())
-        val arrowX = trackX - 1
         if (scrollOffset < maxScroll) {
-            guiGraphics.drawString(font, "▼", arrowX, bodyBottom - font.lineHeight, HoplineUi.CAPTION, true)
+            guiGraphics.drawString(font, ARROW_DOWN, arrowX(trackX, ARROW_DOWN), bodyBottom - font.lineHeight, HoplineUi.CAPTION, true)
         }
         if (scrollOffset > 0) {
-            guiGraphics.drawString(font, "▲", arrowX, bodyTop, HoplineUi.CAPTION, true)
+            guiGraphics.drawString(font, ARROW_UP, arrowX(trackX, ARROW_UP), bodyTop, HoplineUi.CAPTION, true)
         }
     }
 
@@ -345,6 +387,10 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         const val SECTION_GAP = 6
         const val SCROLL_STEP = 24.0
         const val SCROLLBAR_WIDTH = 3
+        const val ARROW_UP = "▲"
+        const val ARROW_DOWN = "▼"
+        const val ARROW_GAP = 6
+        const val ARROW_PAD = 2
         const val EXTRA_BUTTON_WIDTH = 100
         const val EXTRA_BUTTON_GAP = 4
         const val EXTRA_BUTTON_MAX = 4

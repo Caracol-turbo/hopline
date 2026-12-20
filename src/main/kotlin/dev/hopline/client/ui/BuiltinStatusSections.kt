@@ -69,12 +69,16 @@ internal object BuiltinStatusSections {
                 code == null -> Component.translatable("hopline.invite.preparing").string
                 else -> InviteFields.maskedInvite(code.take(MAX_SHOWN), 0, code) + if (code.length > MAX_SHOWN) "…" else ""
             }
-            cols.plainLine(shown, HoplineScreen.TEXT)
+            if (code == null) {
+                cols.wrappedLine(shown, HoplineScreen.TEXT)
+            } else {
+                cols.plainLine(shown, HoplineScreen.TEXT)
+            }
             val copied = BuiltinStatusSections.copiedCode
             if (code != null && code == copied) {
-                cols.plainLine(Component.translatable("hopline.invite.copied").string, HoplineScreen.GOOD)
+                cols.wrappedLine(Component.translatable("hopline.invite.copied").string, HoplineScreen.GOOD)
             } else if (code != null && copied != null) {
-                cols.plainLine(Component.translatable("hopline.invite.changed").string, HoplineScreen.AMBER)
+                cols.wrappedLine(Component.translatable("hopline.invite.changed").string, HoplineScreen.AMBER)
             }
             val transports = session?.transports().orEmpty()
             val routes = if (session == null) HostStatusSources.active()?.routes().orEmpty() else emptyList()
@@ -95,8 +99,8 @@ internal object BuiltinStatusSections {
             }
             stateItem(cols, "hopline.invite.upnp", upnpState)
             stateItem(cols, "hopline.invite.p2p", p2pState)
-            cols.plainLine(Component.translatable("hopline.invite.how").string, HoplineScreen.MUTED)
-            cols.plainLine(Component.translatable("hopline.invite.online").string, HoplineScreen.MUTED)
+            cols.wrappedLine(Component.translatable("hopline.invite.how").string, HoplineScreen.MUTED)
+            cols.wrappedLine(Component.translatable("hopline.invite.online").string, HoplineScreen.MUTED)
         }
 
         private fun stateItem(cols: InfoColumns, key: String, state: Int) {

@@ -86,6 +86,17 @@ class InfoColumns(
         y += lineHeight
     }
 
+    /** Draws [text] in [color] word-wrapped to the column without clipping, advancing [y] by [lineHeight] per line. */
+    fun wrappedLine(text: String, color: Int) {
+        val g = gg
+        for (line in font.wrapLines(Component.literal(text), itemWidth)) {
+            if (g != null) {
+                g.drawString(font, line, itemX, y, color, false)
+            }
+            y += lineHeight
+        }
+    }
+
     private fun drawItem(label: Component, value: String, valueColor: Int, hover: String?) {
         val g = gg
         if (g != null) {
