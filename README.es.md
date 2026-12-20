@@ -6,7 +6,7 @@
 
 > Juega con tus amigos en tu mundo de un jugador con un solo clic. Sin cuentas, sin reenvío de puertos, sin nube.
 
-[Discord]({DISCORD}) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Avisar de un fallo](https://github.com/Gnevoo/hopline/issues)
+[Discord](https://discord.gg/bYCJXYBxtj) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Avisar de un fallo](https://github.com/Gnevoo/hopline/issues)
 
 > **Beta pública:** avisa de cualquier cosa rara en las issues o en Discord.
 
@@ -107,7 +107,7 @@ Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) para ver las licencias
 
 ## Apoyo
 
-Hopline es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes apoyarlo en [Ko-fi](https://ko-fi.com/lxgnzlz05). Ayuda, novedades y versiones beta en [Discord]({DISCORD}).
+Hopline es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes apoyarlo en [Ko-fi](https://ko-fi.com/lxgnzlz05). Ayuda, novedades y versiones beta en [Discord](https://discord.gg/bYCJXYBxtj).
 
 ## Licencia
 

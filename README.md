@@ -6,7 +6,7 @@
 
 > Play your singleplayer world with friends in one click. No accounts, no port forwarding, no cloud.
 
-[Discord]({DISCORD}) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Report a bug](https://github.com/Gnevoo/hopline/issues)
+[Discord](https://discord.gg/bYCJXYBxtj) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Report a bug](https://github.com/Gnevoo/hopline/issues)
 
 > **Public beta:** please report anything odd in the issues or on Discord.
 
@@ -107,7 +107,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
 
 ## Support
 
-Hopline is free and open source. If it saves you a server bill, you can support it on [Ko-fi](https://ko-fi.com/lxgnzlz05). Help, news and beta builds on [Discord]({DISCORD}).
+Hopline is free and open source. If it saves you a server bill, you can support it on [Ko-fi](https://ko-fi.com/lxgnzlz05). Help, news and beta builds on [Discord](https://discord.gg/bYCJXYBxtj).
 
 ## License
 
