@@ -22,6 +22,17 @@ change within the 1.x line.
 - `dev.hopline.client.HoplineClient.openNextTick(Runnable)` — runs the action on the client thread on a later tick, once no chat screen is open; commands typed in chat must open screens through it.
 - `dev.hopline.client.InviteFields` — invite codes in vanilla's server screens for every registered `InviteScheme`: masking, paste clean-up, entry naming, adding to the server list, and routing joins and pings (`revealInvites`, `maskedInvite`, `addToList`, ...).
 
+## dev.hopline.client.ui
+
+- `dev.hopline.client.ui.HoplineScreen` — public base screen that darkens whatever is behind so text stays readable, with the shared text colours (`BACKGROUND_DIM_COLOR`, `TEXT`, `MUTED`, `GOOD`, `AMBER`, `ERROR`).
+- `dev.hopline.client.ui.HoplineUi` — colours and layout sizes for screens built on `HoplineScreen` (`GRAY`, `CAPTION`, `WARN`, `SUCCESS`, `ORANGE`, `BLOCK`, `PANEL_BORDER`, `BUTTON_HEIGHT`).
+- `dev.hopline.client.ui.HoplineConfirmScreen` — vanilla yes/no `ConfirmScreen` with the same darkened background as `HoplineScreen`.
+- `dev.hopline.client.ui.RowList` — centered selection list whose scrollbar sits 6 px right of the row column (`getRowWidth`, `replaceEntries`).
+- `dev.hopline.client.ui.InfoColumns` — draws a column of section headers, "label: value" items and plain lines with ellipsis clipping and hover reporting to `onClippedHover`; a null graphics only measures (`sectionHeader`, `item`, `plainLine`).
+- `dev.hopline.client.ui.ellipsize` — `Font.ellipsize(text, maxWidth)`: text as is when it fits, otherwise cut to fit with a trailing "…".
+- `dev.hopline.client.ui.wrapLines` — `Font.wrapLines(text, maxWidth)`: word-wraps a `Component` to `maxWidth` pixels, one entry per line; empty text has no lines.
+- `dev.hopline.client.ui.CachedLabel` — wrapped label that only rebuilds (wraps) when its text, colour or width changes (`get`).
+
 ## dev.hopline.compat
 
 - `dev.hopline.compat.WireCompat` — frozen protocol identifiers (handshake salt, ntfy/auth/skin prefixes, payload ids, relay placeholder); never rename or reformat.

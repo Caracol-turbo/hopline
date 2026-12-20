@@ -4,8 +4,12 @@ import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
-/** Base for Hopline's screens: darkens whatever is behind so the text stays readable. */
-internal abstract class HoplineScreen(title: Component) : Screen(title) {
+/**
+ * Public base for screens built on Hopline: darkens whatever is behind so the text stays readable
+ * on any world. Mods built on Hopline extend it for their own screens; the shared text colours
+ * live in the companion object.
+ */
+abstract class HoplineScreen(title: Component) : Screen(title) {
     //? if >=1.20.5 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
@@ -25,11 +29,22 @@ internal abstract class HoplineScreen(title: Component) : Screen(title) {
     *///?}
 
     companion object {
+        /** Overlay drawn over the world behind every [HoplineScreen]. */
         const val BACKGROUND_DIM_COLOR: Int = 0x88000000.toInt()
+
+        /** Normal text: titles, values, status. */
         const val TEXT = 0xFFFFFFFF.toInt()
+
+        /** Secondary text: labels, subtitles, second lines. */
         const val MUTED = 0xFFA0A0A0.toInt()
+
+        /** Healthy or completed state. */
         const val GOOD = 0xFF55DD55.toInt()
+
+        /** In-progress or degraded state. */
         const val AMBER = 0xFFFFCC44.toInt()
+
+        /** Errors and failed states. */
         const val ERROR = 0xFFFF5555.toInt()
     }
 }
