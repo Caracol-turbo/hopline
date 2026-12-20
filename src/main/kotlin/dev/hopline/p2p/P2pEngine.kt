@@ -61,6 +61,12 @@ internal class P2pEngine {
     private val commands = ConcurrentLinkedQueue<() -> Unit>()
     private val sessions = HashMap<Int, SessionState>()
 
+    /**
+     * Streams of sessions the peer closed, still writing what already arrived to their bridge socket
+     * (see [closeSessionAfterPeerClose]). Only touched on the I/O thread, and in [close] after it stopped.
+     */
+    private val lingering = ArrayList<StreamState>()
+
     @Volatile
     private var selector: Selector? = null
 
@@ -349,6 +355,8 @@ internal class P2pEngine {
         } catch (_: Exception) {
         }
         punchAccumulators.clear()
+        for (stream in lingering) forceCloseSocket(stream)
+        lingering.clear()
         pendingSend = false
     }
 
@@ -506,7 +514,7 @@ internal class P2pEngine {
             is Frame.Close -> {
                 if (session.peerAddress != null && sender == session.peerAddress) {
                     session.bytesIn += rawBytes.size
-                    closeSession(session, notifyFailedClient = true)
+                    closeSessionAfterPeerClose(session, nowMs)
                     sessions.remove(session.sessionId)
                     refreshStats()
                 }
@@ -811,6 +819,7 @@ internal class P2pEngine {
             flushRelay(session, nowNs)
             tickStreams(session, nowMs)
         }
+        sweepLingering(nowMs)
     }
 
     private fun tickStreams(session: SessionState, nowMs: Long) {
@@ -907,6 +916,8 @@ internal class P2pEngine {
                 while (!stream.socketClosed && !Thread.currentThread().isInterrupted) {
                     val n = input.read(buf)
                     if (n < 0) break
+                    // The peer is gone: keep reading only to see the local side close, never forward.
+                    if (stream.lingering) continue
                     if (n > 0) {
                         // Over the relay, hold back the game's data while a little is still waiting:
                         // whatever we buffer here delays every later packet (keepalives too).
@@ -922,7 +933,8 @@ internal class P2pEngine {
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             } finally {
-                if (stream.inboundEofPushed.compareAndSet(false, true)) {
+                // A lingering stream is never pumped again: no EOF marker to hand over.
+                if (!stream.lingering && stream.inboundEofPushed.compareAndSet(false, true)) {
                     while (!stream.inboundFromTcp.offer(EMPTY_BYTES)) {
                         if (stream.socketClosed) break
                         try {
@@ -984,7 +996,7 @@ internal class P2pEngine {
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             } finally {
-                if (stream.closing || (stream.localEofSent && stream.remoteEofReceived)) {
+                if (!stream.lingering && (stream.closing || (stream.localEofSent && stream.remoteEofReceived))) {
                     stream.socketClosed = true
                     closeQuietly(socket)
                 }
@@ -1027,6 +1039,50 @@ internal class P2pEngine {
             forceCloseSocket(stream)
         }
         session.streams.clear()
+    }
+
+    /**
+     * The peer sent Close: its side is gone, but what it sent before may still sit in KCP or in the
+     * bridge writer's queue (for a guest: the host's last packets, such as "Server closed"). Each
+     * stream hands what KCP already holds to its writer, which writes everything and then shuts the
+     * socket's output; the socket stays open until the local side closes it too (or [LINGER_MS]
+     * passes), because closing it with unread input would reset the connection and the local
+     * client could lose those last bytes.
+     */
+    private fun closeSessionAfterPeerClose(session: SessionState, nowMs: Long) {
+        session.notifyConnected(false)
+        for (stream in session.streams.values) {
+            val socket = stream.socket
+            if (stream.closing || stream.socketClosed || socket == null || socket.isClosed) {
+                forceCloseSocket(stream)
+                continue
+            }
+            while (!stream.outboundEofPushed.get()) {
+                val msg = stream.kcp.recv() ?: break
+                if (msg.isEmpty()) stream.signalOutboundEof() else stream.outboundToTcp.offer(msg)
+            }
+            stream.lingering = true
+            stream.closing = true
+            stream.closedAtMs = nowMs
+            stream.signalOutboundEof()
+            lingering.add(stream)
+        }
+        session.streams.clear()
+    }
+
+    /** Closes lingering streams once their writer and reader are done, or after [LINGER_MS]. */
+    private fun sweepLingering(nowMs: Long) {
+        if (lingering.isEmpty()) return
+        val iter = lingering.iterator()
+        while (iter.hasNext()) {
+            val stream = iter.next()
+            val writerDone = stream.writerThread?.isAlive != true
+            val readerDone = stream.readerThread?.isAlive != true
+            if ((writerDone && readerDone) || stream.socketClosed || nowMs - stream.closedAtMs >= LINGER_MS) {
+                forceCloseSocket(stream)
+                iter.remove()
+            }
+        }
     }
 
     private fun teardownAllSessions() {
@@ -1366,6 +1422,10 @@ internal class P2pEngine {
         @Volatile
         var closedAtMs: Long = 0L
 
+        /** The peer closed the session; the stream only writes out what already arrived (see closeSessionAfterPeerClose). */
+        @Volatile
+        var lingering: Boolean = false
+
         fun signalOutboundEof() {
             if (outboundEofPushed.compareAndSet(false, true)) {
                 outboundToTcp.offer(EMPTY_BYTES)
@@ -1410,6 +1470,7 @@ internal class P2pEngine {
         private const val DEFAULT_SEND_WINDOW = 256
         private const val DEAD_SESSION_TIMEOUT_MS = 45_000L
         private const val CONV_DROP_DELAY_MS = 10_000L
+        private const val LINGER_MS = 3_000L
         private const val MAX_KCP_WAIT_SND = 512
         private const val TCP_INBOUND_QUEUE_CAP = 256
         private const val TCP_CHUNK_SIZE = 8192
