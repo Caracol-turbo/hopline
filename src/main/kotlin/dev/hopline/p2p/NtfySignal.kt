@@ -116,6 +116,10 @@ object NtfySignal {
 
         private fun runLoop() {
             var backoffIndex = 0
+            // One WARN with the cause per outage, then DEBUG: an unreachable ntfy (e.g. behind some VPNs) must not
+            // fill the log every 35 s; signaling also goes through the relay.
+            var failuresInRow = 0
+            var lastCause: String? = null
             while (!stopped) {
                 var connected = false
                 var connectedAt = 0L
@@ -138,20 +142,27 @@ object NtfySignal {
                     body = responseBody
                     activeBody = responseBody
                     if (response.statusCode() !in 200..299) {
-                        throw IOException("ntfy subscription failed")
+                        throw IOException("HTTP " + response.statusCode())
                     }
                     if (stopped) break
                     connected = true
                     connectedAt = System.nanoTime()
                     stateValue = "connected"
-                    Hopline.LOG.info("P2P ntfy: subscribed")
+                    if (failuresInRow > 0) {
+                        Hopline.LOG.info("P2P ntfy: subscribed again after {} failed attempt(s)", failuresInRow)
+                    } else {
+                        Hopline.LOG.info("P2P ntfy: subscribed")
+                    }
+                    failuresInRow = 0
                     val iterator = responseBody.iterator()
                     while (!stopped && iterator.hasNext()) {
                         val line = iterator.next()
                         if (stopped) break
                         deliver(line)
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    val root = generateSequence(e as Throwable) { it.cause }.last()
+                    lastCause = root.javaClass.simpleName + (root.message?.let { ": " + it.take(120) } ?: "")
                 } finally {
                     activeBody = null
                     future = null
@@ -163,7 +174,15 @@ object NtfySignal {
                 val waitSeconds = RECONNECT_BACKOFF_SECONDS[min(backoffIndex, RECONNECT_BACKOFF_SECONDS.size - 1)]
                 backoffIndex = min(backoffIndex + 1, RECONNECT_BACKOFF_SECONDS.size - 1)
                 stateValue = "retrying"
-                Hopline.LOG.info("P2P ntfy: connection lost, retrying in {} s", waitSeconds)
+                if (!connected) failuresInRow++
+                when {
+                    connected -> Hopline.LOG.info("P2P ntfy: connection lost, retrying in {} s", waitSeconds)
+                    failuresInRow == 1 -> Hopline.LOG.warn(
+                        "P2P ntfy: cannot reach the notification server ({}); retrying quietly, the relay still carries join requests",
+                        lastCause ?: "unknown",
+                    )
+                    else -> Hopline.LOG.debug("P2P ntfy: still unreachable ({}), retry {} in {} s", lastCause, failuresInRow, waitSeconds)
+                }
                 try {
                     Thread.sleep(waitSeconds * 1000L)
                 } catch (_: InterruptedException) {
