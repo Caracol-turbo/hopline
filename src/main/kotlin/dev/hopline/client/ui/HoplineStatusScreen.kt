@@ -36,6 +36,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
     private var scrollOffset: Int = 0
     private var toggleShown = false
     private var extraButtonCount = 0
+    private var extraRows = 0
     private val extraButtons = ArrayList<Pair<Button, StatusButton>>()
 
     override fun init() {
@@ -96,23 +97,55 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
             )
         }
         extraButtons.clear()
+        extraRows = 0
         val extra = StatusSections.visibleSorted().flatMap { it.buttons() }.take(EXTRA_BUTTON_MAX)
         extraButtonCount = extra.size
         if (extra.isNotEmpty()) {
-            val rowY = extraRowY(shift)
-            val total = extra.size * EXTRA_BUTTON_WIDTH + (extra.size - 1) * EXTRA_BUTTON_GAP
-            var bx = (width - total) / 2
-            for (sb in extra) {
-                val widget = Button.builder(sb.label()) { pressed ->
-                    sb.onPress(this)
-                    syncExtra(pressed, sb)
-                }.bounds(bx, rowY, EXTRA_BUTTON_WIDTH, BUTTON_HEIGHT).build()
-                syncExtra(widget, sb)
-                extraButtons.add(widget to sb)
-                addRenderableWidget(widget)
-                bx += EXTRA_BUTTON_WIDTH + EXTRA_BUTTON_GAP
+            val widths = extra.map { extraButtonWidth(it) }
+            val rowWidth = widths.sum() + (extra.size - 1) * EXTRA_BUTTON_GAP
+            val ranges = if (rowWidth <= width - EXTRA_ROW_MARGIN) {
+                listOf(0 until extra.size)
+            } else {
+                val firstCount = (extra.size + 1) / 2
+                listOf(0 until firstCount, firstCount until extra.size)
+            }
+            extraRows = ranges.size
+            val bottomRowY = extraRowY(shift)
+            for ((r, range) in ranges.withIndex()) {
+                val rowY = bottomRowY - (ranges.size - 1 - r) * EXTRA_BUTTON_STEP
+                var used = 0
+                for (i in range) used += widths[i]
+                val total = used + (range.count() - 1) * EXTRA_BUTTON_GAP
+                var bx = (width - total) / 2
+                for (i in range) {
+                    val sb = extra[i]
+                    val w = widths[i]
+                    val widget = Button.builder(sb.label()) { pressed ->
+                        sb.onPress(this)
+                        syncExtra(pressed, sb)
+                    }.bounds(bx, rowY, w, BUTTON_HEIGHT).build()
+                    syncExtra(widget, sb)
+                    extraButtons.add(widget to sb)
+                    addRenderableWidget(widget)
+                    bx += w + EXTRA_BUTTON_GAP
+                }
             }
         }
+    }
+
+    /**
+     * Width of a section button: its label plus [EXTRA_LABEL_PAD] slack, clamped to
+     * [EXTRA_BUTTON_MIN_WIDTH]..[EXTRA_BUTTON_MAX_WIDTH]. Measured once in init(); the slack covers
+     * a toggle whose label changes text (for example "No" to "Yes").
+     */
+    private fun extraButtonWidth(sb: StatusButton): Int {
+        val labelWidth = try {
+            font.width(sb.label())
+        } catch (e: Throwable) {
+            Hopline.LOG.warn("Hopline hook failed: {}", e.toString())
+            0
+        }
+        return (labelWidth + EXTRA_LABEL_PAD).coerceIn(EXTRA_BUTTON_MIN_WIDTH, EXTRA_BUTTON_MAX_WIDTH)
     }
 
     /** Re-reads a section button's label and enabled state from its [StatusButton]. */
@@ -137,7 +170,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
     private fun panelBottom(shift: Int): Int {
         var top = height - 52 + shift
         if (toggleShown) top = minOf(top, height - 76 + shift)
-        if (extraButtonCount > 0) top = minOf(top, extraRowY(shift))
+        if (extraButtonCount > 0) top = minOf(top, extraRowY(shift) - (extraRows - 1) * EXTRA_BUTTON_STEP)
         return top - PANEL_GAP
     }
 
@@ -370,7 +403,9 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         // the buttons). The scrollable panel body fills the space between the title and the highest
         // bottom control: the bottom row (Copy / Show-Hide / Done) is at height - 52 + shift, the
         // "Non-premium friends" button at height - 76 + shift, and the row of section buttons either
-        // there (without the toggle) or at height - 100 + shift (above it).
+        // there (without the toggle) or at height - 100 + shift (above it). When the section buttons
+        // do not fit on one row they wrap onto a second row above it, pushing the body up by
+        // EXTRA_BUTTON_STEP px.
         const val CONTENT_Y = 30
         const val NOTICE_SHIFT = 10
         const val NOTICE_TEXT_Y = 6
@@ -397,9 +432,13 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         const val ARROW_DOWN = "▼"
         const val ARROW_GAP = 6
         const val ARROW_PAD = 2
-        const val EXTRA_BUTTON_WIDTH = 100
+        const val EXTRA_BUTTON_MIN_WIDTH = 80
+        const val EXTRA_BUTTON_MAX_WIDTH = 160
+        const val EXTRA_LABEL_PAD = 12
+        const val EXTRA_ROW_MARGIN = 20
         const val EXTRA_BUTTON_GAP = 4
         const val EXTRA_BUTTON_MAX = 4
         const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
+        const val EXTRA_BUTTON_STEP = BUTTON_HEIGHT + EXTRA_BUTTON_GAP
     }
 }
