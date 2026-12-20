@@ -270,27 +270,34 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         val update = UpdateChecker.available().firstOrNull()
         val shift = if (update != null) NOTICE_SHIFT else 0
         val panelW = panelWidth()
+        val x = width / 2 - panelW / 2 + PANEL_PAD
         val innerWidth = (panelW - PANEL_PAD * 2).coerceAtLeast(1)
         val bodyTop = panelTop(shift) + PANEL_PAD
         val bodyBottom = panelBottom(shift) - PANEL_PAD
         val viewHeight = (bodyBottom - bodyTop).coerceAtLeast(0)
         val lineHeight = font.lineHeight + 3
-        val contentHeight = measureSections(StatusSections.visibleSorted(), width / 2 - panelW / 2 + PANEL_PAD, innerWidth, lineHeight)
+        val providers = StatusSections.visibleSorted()
+        val baseHeight = measureSections(providers, x, innerWidth, lineHeight, 0)
+        if (baseHeight <= viewHeight) return 0
+        val contentHeight = measureSections(providers, x, innerWidth, lineHeight, arrowReserve())
         return (contentHeight - viewHeight).coerceAtLeast(0)
     }
 
+    /** Pixels taken off the column under the arrows while the body scrolls: the arrow glyph plus [ARROW_CLEARANCE]. */
+    private fun arrowReserve(): Int = maxOf(font.width(ARROW_UP), font.width(ARROW_DOWN)) + ARROW_CLEARANCE
+
     /** Lays out the sections without drawing to know how tall the scrollable content is. */
-    private fun measureSections(providers: List<StatusSectionProvider>, x: Int, innerWidth: Int, lineHeight: Int): Int {
+    private fun measureSections(providers: List<StatusSectionProvider>, x: Int, innerWidth: Int, lineHeight: Int, reserve: Int): Int {
         if (providers.isEmpty()) return 0
         if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
             val colW = (innerWidth - COLUMN_GAP) / 2
             val left = InfoColumns(font, null, x, colW, 0, lineHeight)
             drawSections(left, providers.filter { it.column == StatusColumn.LEFT })
-            val right = InfoColumns(font, null, x + colW + COLUMN_GAP, colW, 0, lineHeight)
+            val right = InfoColumns(font, null, x + colW + COLUMN_GAP, (colW - reserve).coerceAtLeast(1), 0, lineHeight)
             drawSections(right, providers.filter { it.column == StatusColumn.RIGHT })
             return maxOf(left.y, right.y)
         }
-        val single = InfoColumns(font, null, x, innerWidth, 0, lineHeight)
+        val single = InfoColumns(font, null, x, (innerWidth - reserve).coerceAtLeast(1), 0, lineHeight)
         drawSections(single, providers)
         return single.y
     }
@@ -326,7 +333,10 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         val viewHeight = (bodyBottom - bodyTop).coerceAtLeast(0)
         val lineHeight = font.lineHeight + 3
         val providers = StatusSections.visibleSorted()
-        val contentHeight = measureSections(providers, x, innerWidth, lineHeight)
+        val baseHeight = measureSections(providers, x, innerWidth, lineHeight, 0)
+        val scrollable = baseHeight > viewHeight
+        val reserve = if (scrollable) arrowReserve() else 0
+        val contentHeight = if (scrollable) measureSections(providers, x, innerWidth, lineHeight, reserve) else baseHeight
         val maxScroll = (contentHeight - viewHeight).coerceAtLeast(0)
         scrollOffset = scrollOffset.coerceIn(0, maxScroll)
         val top = bodyTop - scrollOffset
@@ -341,13 +351,13 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
             ) { clippedHover = it }
             drawSections(left, providers.filter { it.column == StatusColumn.LEFT })
             val right = InfoColumns(
-                font, guiGraphics, x + colW + COLUMN_GAP, colW, top, lineHeight,
+                font, guiGraphics, x + colW + COLUMN_GAP, (colW - reserve).coerceAtLeast(1), top, lineHeight,
                 mouseX, mouseY, bodyTop, bodyBottom,
             ) { clippedHover = it }
             drawSections(right, providers.filter { it.column == StatusColumn.RIGHT })
         } else {
             val single = InfoColumns(
-                font, guiGraphics, x, innerWidth, top, lineHeight,
+                font, guiGraphics, x, (innerWidth - reserve).coerceAtLeast(1), top, lineHeight,
                 mouseX, mouseY, bodyTop, bodyBottom,
             ) { clippedHover = it }
             drawSections(single, providers)
@@ -431,6 +441,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         const val ARROW_UP = "▲"
         const val ARROW_DOWN = "▼"
         const val ARROW_GAP = 6
+        const val ARROW_CLEARANCE = 8
         const val ARROW_PAD = 2
         const val EXTRA_BUTTON_MIN_WIDTH = 80
         const val EXTRA_BUTTON_MAX_WIDTH = 160
