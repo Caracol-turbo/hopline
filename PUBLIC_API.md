@@ -30,7 +30,7 @@ change within the 1.x line.
 - `dev.hopline.client.status.StatusColumn` — which column a section prefers when the screen is wide enough for two (`LEFT`, `RIGHT`).
 - `dev.hopline.client.status.StatusSectionProvider` — a section of the status screen (`id`, `order`, `column`, `visible`, `title`, `draw`, `buttons`).
 - `dev.hopline.client.status.HostStatusSources` — registry of host status sources (`register`, `active`).
-- `dev.hopline.client.status.StatusSections` — registry of status screen sections (`register`, `visibleSorted`).
+- `dev.hopline.client.status.StatusSections` — registry of status screen sections (`register`, `visibleSorted`); providers registered with `StatusSections` appear in Hopline's status screen.
 - `dev.hopline.client.status.StatusPlayers` — builds the player rows of the status screen from a running integrated server (`collect`).
 
 ## dev.hopline.client.ui

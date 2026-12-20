@@ -1,0 +1,323 @@
+package dev.hopline.client.ui
+
+import dev.hopline.HookRegistration
+import dev.hopline.Hopline
+import dev.hopline.client.HoplineClient
+import dev.hopline.client.InviteFields
+import dev.hopline.client.status.StatusColumn
+import dev.hopline.client.status.StatusSectionProvider
+import dev.hopline.client.status.StatusSections
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.openLink
+import dev.hopline.compat.show
+import dev.hopline.compat.tooltip
+import dev.hopline.host.HoplineHost
+import dev.hopline.players.HoplinePlayers
+import dev.hopline.update.UpdateChecker
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.Tooltip
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+
+/**
+ * World status screen: the host's invite code, the connection diagnostics and the players, drawn
+ * as scrollable sections registered with [StatusSections]. The support mod hosting the world adds
+ * its own sections and bottom-row buttons. The invite code is copied automatically once the
+ * internet path (P2P) is ready. At the very top, when the update check found a newer Hopline, a
+ * notice offers the release notes ("What's new") and "Ignore this version".
+ */
+internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(Component.translatable("hopline.status.title")) {
+    private var autoCopied = false
+    private var updateListener: HookRegistration? = null
+    private var scrollOffset: Int = 0
+    private var toggleShown = false
+    private var extraButtonCount = 0
+
+    override fun init() {
+        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        val shift = if (update != null) NOTICE_SHIFT else 0
+        val cx = width / 2
+        if (updateListener == null) {
+            updateListener = UpdateChecker.addListener {
+                if (Minecraft.getInstance().currentScreen === this) rebuildWidgets()
+            }
+        }
+        if (update != null) {
+            addRenderableWidget(Button.builder(Component.translatable("hopline.update.notes")) { openNotes(update) }
+                .bounds(cx - NOTICE_HALF, NOTICE_BUTTON_Y, NOTICE_BUTTON_W, NOTICE_BUTTON_H).build())
+            addRenderableWidget(Button.builder(Component.translatable("hopline.update.ignore")) {
+                UpdateChecker.dismiss(update.modId, update.release.version)
+                rebuildWidgets()
+            }.bounds(cx + NOTICE_GAP / 2, NOTICE_BUTTON_Y, NOTICE_BUTTON_W, NOTICE_BUTTON_H).build())
+        }
+        addRenderableWidget(Button.builder(Component.translatable("hopline.invite.copy")) { copyInvite() }
+            .bounds(cx - 154, height - 52 + shift, 100, 20).build())
+        addRenderableWidget(Button.builder(revealLabel()) { btn ->
+            InviteFields.revealInvites = !InviteFields.revealInvites
+            btn.message = revealLabel()
+        }.bounds(cx - 50, height - 52 + shift, 100, 20).build())
+        addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
+            .bounds(cx + 54, height - 52 + shift, 100, 20).build())
+        val world = HoplinePlayers.current()
+        toggleShown = world != null && HoplineClient.ownsPlayers()
+        if (toggleShown && world != null) {
+            addRenderableWidget(
+                Button.builder(offlineLabel(!world.policy.onlineMode)) { btn ->
+                    val w = HoplinePlayers.current()
+                    val server = Minecraft.getInstance().singleplayerServer
+                    if (w != null && server != null) {
+                        val next = w.policy.copy(onlineMode = !w.policy.onlineMode)
+                        server.execute {
+                            HoplinePlayers.updatePolicy(server, next)
+                            Minecraft.getInstance().execute { btn.message = offlineLabel(!next.onlineMode) }
+                        }
+                    }
+                }.bounds(cx - 154, height - 76 + shift, 308, 20)
+                    .tooltip(Tooltip.create(Component.translatable("hopline.invite.offline.tooltip")))
+                    .build()
+            )
+        }
+        val extra = StatusSections.visibleSorted().flatMap { it.buttons() }.take(EXTRA_BUTTON_MAX)
+        extraButtonCount = extra.size
+        if (extra.isNotEmpty()) {
+            val rowY = extraRowY(shift)
+            val total = extra.size * EXTRA_BUTTON_WIDTH + (extra.size - 1) * EXTRA_BUTTON_GAP
+            var bx = (width - total) / 2
+            for (button in extra) {
+                addRenderableWidget(Button.builder(button.label) { button.onPress(this) }
+                    .bounds(bx, rowY, EXTRA_BUTTON_WIDTH, BUTTON_HEIGHT).build())
+                bx += EXTRA_BUTTON_WIDTH + EXTRA_BUTTON_GAP
+            }
+        }
+    }
+
+    private fun extraRowY(shift: Int): Int =
+        (if (toggleShown) height - 100 else height - 76) + shift
+
+    /** Top of the panel body: 4 px above the highest control row at the bottom of the screen. */
+    private fun panelBottom(shift: Int): Int {
+        var top = height - 52 + shift
+        if (toggleShown) top = minOf(top, height - 76 + shift)
+        if (extraButtonCount > 0) top = minOf(top, extraRowY(shift))
+        return top - PANEL_GAP
+    }
+
+    private fun panelTop(shift: Int): Int = CONTENT_Y + TITLE_GAP + shift
+
+    private fun panelWidth(): Int = minOf(MAX_PANEL_WIDTH, width - PANEL_MARGIN * 2).coerceAtLeast(200)
+
+    private fun openNotes(update: UpdateChecker.Update) {
+        try {
+            openLink(update.release.url)
+        } catch (e: Exception) {
+            Hopline.LOG.warn("Hopline: could not open {}: {}", update.release.url, e.message)
+        }
+    }
+
+    /** Label saying whether non-premium (offline) friends may join ([allowed]). */
+    private fun offlineLabel(allowed: Boolean): Component =
+        Component.translatable(if (allowed) "hopline.invite.offline.on" else "hopline.invite.offline.off")
+
+    private fun revealLabel(): Component =
+        Component.translatable(if (InviteFields.revealInvites) "hopline.serverlist.hide" else "hopline.serverlist.show")
+
+    private fun copyInvite() {
+        val code = BuiltinStatusSections.activeInviteCode() ?: return
+        BuiltinStatusSections.markInviteShared()
+        Minecraft.getInstance().keyboardHandler.clipboard = code
+        BuiltinStatusSections.copiedCode = code
+    }
+
+    override fun tick() {
+        super.tick()
+        val s = HoplineHost.current() ?: return
+        // Copy once the internet path is settled, so the copied code has every way in.
+        if (!autoCopied && s.p2pFinished && s.upnpFinished) {
+            autoCopied = true
+            copyInvite()
+        }
+    }
+
+    //? if >=1.20.5 {
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+        if (maxScroll() <= 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+    //?} else {
+    /*override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollY: Double): Boolean {
+        if (maxScroll() <= 0) return super.mouseScrolled(mouseX, mouseY, scrollY)
+    *///?}
+        if (scrollY == 0.0) return false
+        scrollOffset = (scrollOffset - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, maxScroll())
+        return true
+    }
+
+    private fun maxScroll(): Int {
+        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        val shift = if (update != null) NOTICE_SHIFT else 0
+        val panelW = panelWidth()
+        val innerWidth = (panelW - PANEL_PAD * 2).coerceAtLeast(1)
+        val bodyTop = panelTop(shift) + PANEL_PAD
+        val bodyBottom = panelBottom(shift) - PANEL_PAD
+        val viewHeight = (bodyBottom - bodyTop).coerceAtLeast(0)
+        val lineHeight = font.lineHeight + 3
+        val contentHeight = measureSections(StatusSections.visibleSorted(), width / 2 - panelW / 2 + PANEL_PAD, innerWidth, lineHeight)
+        return (contentHeight - viewHeight).coerceAtLeast(0)
+    }
+
+    /** Lays out the sections without drawing to know how tall the scrollable content is. */
+    private fun measureSections(providers: List<StatusSectionProvider>, x: Int, innerWidth: Int, lineHeight: Int): Int {
+        if (providers.isEmpty()) return 0
+        if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
+            val colW = (innerWidth - COLUMN_GAP) / 2
+            val left = InfoColumns(font, null, x, colW, 0, lineHeight)
+            drawSections(left, providers.filter { it.column == StatusColumn.LEFT })
+            val right = InfoColumns(font, null, x + colW + COLUMN_GAP, colW, 0, lineHeight)
+            drawSections(right, providers.filter { it.column == StatusColumn.RIGHT })
+            return maxOf(left.y, right.y)
+        }
+        val single = InfoColumns(font, null, x, innerWidth, 0, lineHeight)
+        drawSections(single, providers)
+        return single.y
+    }
+
+    private fun drawSections(cols: InfoColumns, providers: List<StatusSectionProvider>) {
+        for (provider in providers) {
+            cols.sectionHeader(provider.title().string)
+            provider.draw(cols)
+            cols.y += SECTION_GAP
+        }
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        val cx = width / 2
+        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        if (update != null) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("hopline.update.available", update.displayName, update.release.version, update.installed),
+                cx, NOTICE_TEXT_Y, NOTICE,
+            )
+        }
+        val shift = if (update != null) NOTICE_SHIFT else 0
+        guiGraphics.drawCenteredString(font, title, cx, CONTENT_Y + shift, TEXT)
+
+        val panelW = panelWidth()
+        val panelLeft = width / 2 - panelW / 2
+        val x = panelLeft + PANEL_PAD
+        val innerWidth = (panelW - PANEL_PAD * 2).coerceAtLeast(1)
+        val bodyTop = panelTop(shift) + PANEL_PAD
+        val bodyBottom = panelBottom(shift) - PANEL_PAD
+        val viewHeight = (bodyBottom - bodyTop).coerceAtLeast(0)
+        val lineHeight = font.lineHeight + 3
+        val providers = StatusSections.visibleSorted()
+        val contentHeight = measureSections(providers, x, innerWidth, lineHeight)
+        val maxScroll = (contentHeight - viewHeight).coerceAtLeast(0)
+        scrollOffset = scrollOffset.coerceIn(0, maxScroll)
+        val top = bodyTop - scrollOffset
+
+        var clippedHover: String? = null
+        guiGraphics.enableScissor(panelLeft + 1, bodyTop, panelLeft + panelW - 1, bodyBottom + 1)
+        if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
+            val colW = (innerWidth - COLUMN_GAP) / 2
+            val left = InfoColumns(
+                font, guiGraphics, x, colW, top, lineHeight,
+                mouseX, mouseY, bodyTop, bodyBottom,
+            ) { clippedHover = it }
+            drawSections(left, providers.filter { it.column == StatusColumn.LEFT })
+            val right = InfoColumns(
+                font, guiGraphics, x + colW + COLUMN_GAP, colW, top, lineHeight,
+                mouseX, mouseY, bodyTop, bodyBottom,
+            ) { clippedHover = it }
+            drawSections(right, providers.filter { it.column == StatusColumn.RIGHT })
+        } else {
+            val single = InfoColumns(
+                font, guiGraphics, x, innerWidth, top, lineHeight,
+                mouseX, mouseY, bodyTop, bodyBottom,
+            ) { clippedHover = it }
+            drawSections(single, providers)
+        }
+        guiGraphics.disableScissor()
+
+        if (maxScroll > 0) drawScrollbar(guiGraphics, panelLeft, panelW, bodyTop, bodyBottom, viewHeight, contentHeight, maxScroll)
+        val hoverText = clippedHover
+        if (hoverText != null) {
+            guiGraphics.tooltip(font, Component.literal(hoverText), mouseX, mouseY)
+        }
+    }
+
+    /** Thin scrollbar in the right padding of the panel while the body is taller than its viewport. */
+    private fun drawScrollbar(
+        guiGraphics: GuiGraphics,
+        panelLeft: Int,
+        panelW: Int,
+        bodyTop: Int,
+        bodyBottom: Int,
+        viewHeight: Int,
+        contentHeight: Int,
+        maxScroll: Int,
+    ) {
+        val trackX = panelLeft + panelW - PANEL_PAD + 2
+        val trackHeight = bodyBottom - bodyTop
+        if (trackHeight <= 0 || contentHeight <= 0) return
+        guiGraphics.fill(trackX, bodyTop, trackX + SCROLLBAR_WIDTH, bodyBottom, 0x60000000)
+        val thumbHeight = maxOf(12, trackHeight * viewHeight / contentHeight).coerceAtMost(trackHeight)
+        val thumbY = bodyTop + (trackHeight - thumbHeight) * scrollOffset / maxScroll
+        guiGraphics.fill(trackX, thumbY, trackX + SCROLLBAR_WIDTH, thumbY + thumbHeight, 0xFFC0C0C0.toInt())
+        val arrowX = trackX - 1
+        if (scrollOffset < maxScroll) {
+            guiGraphics.drawString(font, "▼", arrowX, bodyBottom - font.lineHeight, HoplineUi.CAPTION, true)
+        }
+        if (scrollOffset > 0) {
+            guiGraphics.drawString(font, "▲", arrowX, bodyTop, HoplineUi.CAPTION, true)
+        }
+    }
+
+    override fun removed() {
+        updateListener?.close()
+        updateListener = null
+        super.removed()
+    }
+
+    override fun onClose() {
+        Minecraft.getInstance().show(parent)
+    }
+
+    private companion object {
+        const val HOPLINE_ID = "hopline"
+
+        // Layout (GUI pixels). The update notice sits at y = 6 with its buttons at y = 17..37, so
+        // with the notice the title and everything below it shift down by 10 px (3 px gap below
+        // the buttons). The scrollable panel body fills the space between the title and the highest
+        // bottom control: the bottom row (Copy / Show-Hide / Done) is at height - 52 + shift, the
+        // "Non-premium friends" button at height - 76 + shift, and the row of section buttons either
+        // there (without the toggle) or at height - 100 + shift (above it).
+        const val CONTENT_Y = 30
+        const val NOTICE_SHIFT = 10
+        const val NOTICE_TEXT_Y = 6
+        const val NOTICE_BUTTON_Y = 17
+        const val NOTICE_BUTTON_W = 100
+        const val NOTICE_BUTTON_H = 20
+        const val NOTICE_GAP = 8
+        const val NOTICE_HALF = NOTICE_BUTTON_W + NOTICE_GAP / 2
+        const val NOTICE = 0xFFFFE58C.toInt()
+
+        const val MAX_PANEL_WIDTH = 480
+        const val PANEL_MARGIN = 8
+        const val PANEL_PAD = 8
+        const val PANEL_GAP = 4
+        const val TITLE_GAP = 16
+        // 427 px scaled (854x480 at scale 2) gives 395 px inner width: two 189 px columns fit the
+        // connection section beside the invite and players.
+        const val TWO_COLUMN_MIN_INNER_WIDTH = 380
+        const val COLUMN_GAP = 16
+        const val SECTION_GAP = 6
+        const val SCROLL_STEP = 24.0
+        const val SCROLLBAR_WIDTH = 3
+        const val EXTRA_BUTTON_WIDTH = 100
+        const val EXTRA_BUTTON_GAP = 4
+        const val EXTRA_BUTTON_MAX = 3
+        const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
+    }
+}

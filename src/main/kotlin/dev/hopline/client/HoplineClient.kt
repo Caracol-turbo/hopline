@@ -6,7 +6,8 @@ import dev.hopline.client.status.HostStatusSource
 import dev.hopline.client.status.HostStatusSources
 import dev.hopline.client.status.StatusPlayer
 import dev.hopline.client.status.StatusPlayers
-import dev.hopline.client.ui.InviteScreen
+import dev.hopline.client.ui.BuiltinStatusSections
+import dev.hopline.client.ui.HoplineStatusScreen
 import dev.hopline.compat.chatMessage
 import dev.hopline.compat.currentScreen
 import dev.hopline.auth.KeyStore
@@ -97,6 +98,7 @@ object HoplineClient {
         InviteSchemes.register(HopScheme)
         UpdateChecker.register("hopline", "Hopline", "Gnevoo/hopline", "hopline")
         HostStatusSources.register(hostStatusSource)
+        BuiltinStatusSections.register()
     }
 
     private val nextTickActions = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
@@ -218,7 +220,7 @@ object HoplineClient {
         } else {
             HoplinePlayers.reapplyPolicy(server)
         }
-        mc.show(InviteScreen(mc.currentScreen))
+        mc.show(HoplineStatusScreen(mc.currentScreen))
     }
 
     /**
