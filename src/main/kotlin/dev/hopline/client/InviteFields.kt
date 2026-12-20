@@ -159,6 +159,11 @@ object InviteFields {
     @JvmStatic
     fun maskedInvite(visible: String, firstIndex: Int, value: String): String {
         if (revealInvites) return visible
+        return alwaysMasked(visible, firstIndex, value)
+    }
+
+    /** Like [maskedInvite] but ignores the server list's Show toggle (the status screen never reveals, B51). */
+    fun alwaysMasked(visible: String, firstIndex: Int, value: String): String {
         val trimmed = value.trim()
         val scheme = InviteSchemes.find(trimmed)
         // What is left of a partly deleted invite is still secret: no server address is this long

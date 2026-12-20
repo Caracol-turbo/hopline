@@ -75,12 +75,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
             add(copyLabel, EXTRA_BUTTON_MAX_WIDTH) { x, y, w ->
                 Button.builder(copyLabel) { copyInvite() }.bounds(x, y, w, BUTTON_HEIGHT).build()
             }
-            add(revealLabel(), EXTRA_BUTTON_MAX_WIDTH) { x, y, w ->
-                Button.builder(revealLabel()) { btn ->
-                    InviteFields.revealInvites = !InviteFields.revealInvites
-                    btn.message = revealLabel()
-                }.bounds(x, y, w, BUTTON_HEIGHT).build()
-            }
+            // No Show/Hide here (B51): the code stays masked; Copy is all the player needs.
         }
         // The "non-premium friends" toggle is a setting: it lives in ⚙ (This world), not here (B47).
         for (sb in extra) {
@@ -163,9 +158,6 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
             Hopline.LOG.warn("Hopline: could not open {}: {}", update.release.url, e.message)
         }
     }
-
-    private fun revealLabel(): Component =
-        Component.translatable(if (InviteFields.revealInvites) "hopline.serverlist.hide" else "hopline.serverlist.show")
 
     private fun copyInvite() {
         val code = BuiltinStatusSections.activeInviteCode() ?: return

@@ -64,10 +64,9 @@ internal object BuiltinStatusSections {
             val worldName = session?.worldName
                 ?: code?.let { HopInviteCodec.decode(it)?.name }.orEmpty()
             cols.plainLine(worldName, HoplineScreen.MUTED)
-            if (code != null && InviteFields.revealInvites) BuiltinStatusSections.markInviteShared()
             val shown = when {
                 code == null -> Component.translatable("hopline.invite.preparing").string
-                else -> InviteFields.maskedInvite(code.take(MAX_SHOWN), 0, code) + if (code.length > MAX_SHOWN) "…" else ""
+                else -> InviteFields.alwaysMasked(code.take(MAX_SHOWN), 0, code) + if (code.length > MAX_SHOWN) "…" else ""
             }
             if (code == null) {
                 cols.wrappedLine(shown, HoplineScreen.TEXT)
