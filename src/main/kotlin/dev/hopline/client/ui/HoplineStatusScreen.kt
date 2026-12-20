@@ -5,6 +5,7 @@ import dev.hopline.Hopline
 import dev.hopline.client.HoplineClient
 import dev.hopline.client.InviteFields
 import dev.hopline.client.status.StatusColumn
+import dev.hopline.client.status.StatusButton
 import dev.hopline.client.status.StatusSectionProvider
 import dev.hopline.client.status.StatusSections
 import dev.hopline.compat.currentScreen
@@ -25,8 +26,9 @@ import net.minecraft.network.chat.Component
  * World status screen: the host's invite code, the connection diagnostics and the players, drawn
  * as scrollable sections registered with [StatusSections]. The support mod hosting the world adds
  * its own sections and bottom-row buttons. The invite code is copied automatically once the
- * internet path (P2P) is ready. At the very top, when the update check found a newer Hopline, a
- * notice offers the release notes ("What's new") and "Ignore this version".
+ * internet path (P2P) is ready. At the very top, when the update check found a newer release of
+ * Hopline or of a mod using its update checker, a notice offers the release notes ("What's new")
+ * and "Ignore this version".
  */
 internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(Component.translatable("hopline.status.title")) {
     private var autoCopied = false
@@ -34,9 +36,10 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
     private var scrollOffset: Int = 0
     private var toggleShown = false
     private var extraButtonCount = 0
+    private val extraButtons = ArrayList<Pair<Button, StatusButton>>()
 
     override fun init() {
-        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        val update = UpdateChecker.available().firstOrNull()
         val shift = if (update != null) NOTICE_SHIFT else 0
         val cx = width / 2
         if (updateListener == null) {
@@ -52,16 +55,23 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
                 rebuildWidgets()
             }.bounds(cx + NOTICE_GAP / 2, NOTICE_BUTTON_Y, NOTICE_BUTTON_W, NOTICE_BUTTON_H).build())
         }
-        addRenderableWidget(Button.builder(Component.translatable("hopline.invite.copy")) { copyInvite() }
-            .bounds(cx - 154, height - 52 + shift, 100, 20).build())
-        addRenderableWidget(Button.builder(revealLabel()) { btn ->
-            InviteFields.revealInvites = !InviteFields.revealInvites
-            btn.message = revealLabel()
-        }.bounds(cx - 50, height - 52 + shift, 100, 20).build())
-        addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
-            .bounds(cx + 54, height - 52 + shift, 100, 20).build())
+        val hasInvite = BuiltinStatusSections.activeInviteCode() != null || HoplineHost.current() != null
+        if (hasInvite) {
+            addRenderableWidget(Button.builder(Component.translatable("hopline.invite.copy")) { copyInvite() }
+                .bounds(cx - 154, height - 52 + shift, 100, 20).build())
+            addRenderableWidget(Button.builder(revealLabel()) { btn ->
+                InviteFields.revealInvites = !InviteFields.revealInvites
+                btn.message = revealLabel()
+            }.bounds(cx - 50, height - 52 + shift, 100, 20).build())
+            addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
+                .bounds(cx + 54, height - 52 + shift, 100, 20).build())
+        } else {
+            addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
+                .bounds(cx - 50, height - 52 + shift, 100, 20).build())
+        }
         val world = HoplinePlayers.current()
-        toggleShown = world != null && HoplineClient.ownsPlayers()
+        // Hopline's own toggle: only while its session runs and it started the player services.
+        toggleShown = world != null && HoplineHost.current() != null && HoplineClient.ownsPlayers()
         if (toggleShown && world != null) {
             addRenderableWidget(
                 Button.builder(offlineLabel(!world.policy.onlineMode)) { btn ->
@@ -79,17 +89,38 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
                     .build()
             )
         }
+        extraButtons.clear()
         val extra = StatusSections.visibleSorted().flatMap { it.buttons() }.take(EXTRA_BUTTON_MAX)
         extraButtonCount = extra.size
         if (extra.isNotEmpty()) {
             val rowY = extraRowY(shift)
             val total = extra.size * EXTRA_BUTTON_WIDTH + (extra.size - 1) * EXTRA_BUTTON_GAP
             var bx = (width - total) / 2
-            for (button in extra) {
-                addRenderableWidget(Button.builder(button.label) { button.onPress(this) }
-                    .bounds(bx, rowY, EXTRA_BUTTON_WIDTH, BUTTON_HEIGHT).build())
+            for (sb in extra) {
+                val widget = Button.builder(sb.label()) { pressed ->
+                    sb.onPress(this)
+                    syncExtra(pressed, sb)
+                }.bounds(bx, rowY, EXTRA_BUTTON_WIDTH, BUTTON_HEIGHT).build()
+                syncExtra(widget, sb)
+                extraButtons.add(widget to sb)
+                addRenderableWidget(widget)
                 bx += EXTRA_BUTTON_WIDTH + EXTRA_BUTTON_GAP
             }
+        }
+    }
+
+    /** Re-reads a section button's label and enabled state from its [StatusButton]. */
+    private fun syncExtra(button: Button, sb: StatusButton) {
+        try {
+            button.message = sb.label()
+        } catch (e: Throwable) {
+            Hopline.LOG.warn("Hopline hook failed: {}", e.toString())
+        }
+        button.active = try {
+            sb.active()
+        } catch (e: Throwable) {
+            Hopline.LOG.warn("Hopline hook failed: {}", e.toString())
+            false
         }
     }
 
@@ -132,6 +163,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
 
     override fun tick() {
         super.tick()
+        for ((widget, sb) in extraButtons) syncExtra(widget, sb)
         val s = HoplineHost.current() ?: return
         // Copy once the internet path is settled, so the copied code has every way in.
         if (!autoCopied && s.p2pFinished && s.upnpFinished) {
@@ -153,7 +185,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
     }
 
     private fun maxScroll(): Int {
-        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        val update = UpdateChecker.available().firstOrNull()
         val shift = if (update != null) NOTICE_SHIFT else 0
         val panelW = panelWidth()
         val innerWidth = (panelW - PANEL_PAD * 2).coerceAtLeast(1)
@@ -192,7 +224,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val cx = width / 2
-        val update = UpdateChecker.availableFor(HOPLINE_ID)
+        val update = UpdateChecker.available().firstOrNull()
         if (update != null) {
             guiGraphics.drawCenteredString(
                 font,
@@ -285,8 +317,6 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
     }
 
     private companion object {
-        const val HOPLINE_ID = "hopline"
-
         // Layout (GUI pixels). The update notice sits at y = 6 with its buttons at y = 17..37, so
         // with the notice the title and everything below it shift down by 10 px (3 px gap below
         // the buttons). The scrollable panel body fills the space between the title and the highest
@@ -317,7 +347,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         const val SCROLLBAR_WIDTH = 3
         const val EXTRA_BUTTON_WIDTH = 100
         const val EXTRA_BUTTON_GAP = 4
-        const val EXTRA_BUTTON_MAX = 3
+        const val EXTRA_BUTTON_MAX = 4
         const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
     }
 }

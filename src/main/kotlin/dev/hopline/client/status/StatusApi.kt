@@ -25,8 +25,19 @@ interface HostStatusSource {
     fun onInviteShared() {}
 }
 
-/** A button a section adds to the status screen's bottom row. [onPress] gets the status screen (to use as parent). */
-data class StatusButton(val label: Component, val onPress: (Screen) -> Unit)
+/**
+ * A button a section adds to the status screen's bottom row. [label] and [active] are asked again
+ * every tick and after each press, so a toggle can update its text and enabled state. [onPress]
+ * gets the status screen (to use as parent).
+ */
+class StatusButton(
+    val label: () -> Component,
+    val active: () -> Boolean = { true },
+    val onPress: (Screen) -> Unit,
+) {
+    /** Button with a fixed [label] that is always enabled. */
+    constructor(label: Component, onPress: (Screen) -> Unit) : this({ label }, { true }, onPress)
+}
 
 /** Which column a section prefers when the screen is wide enough for two. */
 enum class StatusColumn {

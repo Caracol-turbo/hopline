@@ -26,7 +26,8 @@ change within the 1.x line.
 
 - `dev.hopline.client.status.StatusPlayer` — one player row of the status screen (`name`, `route`, `rttMs`, null when latency is unknown).
 - `dev.hopline.client.status.HostStatusSource` — what the mod hosting the current world exposes to the status screen (`isActive`, `routes`, `players`, `inviteCode`, `onInviteShared`).
-- `dev.hopline.client.status.StatusButton` — a button a section adds to the status screen's bottom row (`label`, `onPress`).
+- `dev.hopline.client.status.StatusButton` — a button a section adds to the status screen's bottom row (`label`, `active`, `onPress`); `label` and `active` may be functions re-read every tick and after a press.
+- `dev.hopline.client.status.HoplineStatus` — opens Hopline's world status screen, the same one "Invite friends" opens (`open(parent)`).
 - `dev.hopline.client.status.StatusColumn` — which column a section prefers when the screen is wide enough for two (`LEFT`, `RIGHT`).
 - `dev.hopline.client.status.StatusSectionProvider` — a section of the status screen (`id`, `order`, `column`, `visible`, `title`, `draw`, `buttons`).
 - `dev.hopline.client.status.HostStatusSources` — registry of host status sources (`register`, `active`).
