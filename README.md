@@ -8,8 +8,6 @@
 
 [Discord](https://discord.gg/bYCJXYBxtj) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Report a bug](https://github.com/Gnevoo/hopline/issues)
 
-> **Public beta:** please report anything odd in the issues or on Discord.
-
 ## How it works (players)
 
 1. The host opens their singleplayer world and presses **Esc → "Invite friends"** (or types `/hopline invite`). The mod copies an invite code that starts with `hop1:`.

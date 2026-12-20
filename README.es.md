@@ -8,8 +8,6 @@
 
 [Discord](https://discord.gg/bYCJXYBxtj) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Avisar de un fallo](https://github.com/Gnevoo/hopline/issues)
 
-> **Beta pública:** avisa de cualquier cosa rara en las issues o en Discord.
-
 ## Cómo funciona (jugadores)
 
 1. El anfitrión abre su mundo de un jugador y pulsa **Esc → «Invitar amigos»** (o escribe `/hopline invite`). El mod copia un código de invitación que empieza por `hop1:`.
