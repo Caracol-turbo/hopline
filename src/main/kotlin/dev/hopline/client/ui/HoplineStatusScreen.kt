@@ -2,7 +2,6 @@ package dev.hopline.client.ui
 
 import dev.hopline.HookRegistration
 import dev.hopline.Hopline
-import dev.hopline.client.HoplineClient
 import dev.hopline.client.InviteFields
 import dev.hopline.client.status.StatusColumn
 import dev.hopline.client.status.StatusButton
@@ -13,7 +12,6 @@ import dev.hopline.compat.openLink
 import dev.hopline.compat.show
 import dev.hopline.compat.tooltip
 import dev.hopline.host.HoplineHost
-import dev.hopline.players.HoplinePlayers
 import dev.hopline.update.UpdateChecker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -34,9 +32,8 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
     private var autoCopied = false
     private var updateListener: HookRegistration? = null
     private var scrollOffset: Int = 0
-    private var toggleShown = false
-    private var extraButtonCount = 0
-    private var extraRows = 0
+    /** Top y of the highest bottom-button row of the latest [init]. */
+    private var buttonsTop: Int = 0
     private val extraButtons = ArrayList<Pair<Button, StatusButton>>()
 
     override fun init() {
@@ -63,72 +60,59 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
             }.bounds(cx + NOTICE_GAP / 2, NOTICE_BUTTON_Y, NOTICE_BUTTON_W, NOTICE_BUTTON_H).build())
         }
         val hasInvite = BuiltinStatusSections.activeInviteCode() != null || HoplineHost.current() != null
-        if (hasInvite) {
-            addRenderableWidget(Button.builder(Component.translatable("hopline.invite.copy")) { copyInvite() }
-                .bounds(cx - 154, height - 52 + shift, 100, 20).build())
-            addRenderableWidget(Button.builder(revealLabel()) { btn ->
-                InviteFields.revealInvites = !InviteFields.revealInvites
-                btn.message = revealLabel()
-            }.bounds(cx - 50, height - 52 + shift, 100, 20).build())
-            addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
-                .bounds(cx + 54, height - 52 + shift, 100, 20).build())
-        } else {
-            addRenderableWidget(Button.builder(Component.translatable("gui.done")) { onClose() }
-                .bounds(cx - 50, height - 52 + shift, 100, 20).build())
-        }
-        val world = HoplinePlayers.current()
-        // Hopline's own toggle: only while its session runs and it started the player services.
-        toggleShown = world != null && HoplineHost.current() != null && HoplineClient.ownsPlayers()
-        if (toggleShown && world != null) {
-            addRenderableWidget(
-                Button.builder(offlineLabel(!world.policy.onlineMode)) { btn ->
-                    val w = HoplinePlayers.current()
-                    val server = Minecraft.getInstance().singleplayerServer
-                    if (w != null && server != null) {
-                        val next = w.policy.copy(onlineMode = !w.policy.onlineMode)
-                        server.execute {
-                            HoplinePlayers.updatePolicy(server, next)
-                            Minecraft.getInstance().execute { btn.message = offlineLabel(!next.onlineMode) }
-                        }
-                    }
-                }.bounds(cx - 154, height - 76 + shift, 308, 20)
-                    .tooltip(Tooltip.create(Component.translatable("hopline.invite.offline.tooltip")))
-                    .build()
-            )
-        }
         extraButtons.clear()
-        extraRows = 0
         val extra = StatusSections.visibleSorted().flatMap { it.buttons() }.take(EXTRA_BUTTON_MAX)
-        extraButtonCount = extra.size
-        if (extra.isNotEmpty()) {
-            val widths = extra.map { extraButtonWidth(it) }
-            val rowWidth = widths.sum() + (extra.size - 1) * EXTRA_BUTTON_GAP
-            val ranges = if (rowWidth <= width - EXTRA_ROW_MARGIN) {
-                listOf(0 until extra.size)
-            } else {
-                val firstCount = (extra.size + 1) / 2
-                listOf(0 until firstCount, firstCount until extra.size)
+
+        // All bottom buttons go into one flow, in this order: invite actions,
+        // section buttons, and Done last. Each entry knows its width and how to build its Button.
+        val entries = ArrayList<FlowButton>()
+        fun add(label: Component, maxW: Int, create: (Int, Int, Int) -> Button) {
+            val w = (font.width(label) + EXTRA_LABEL_PAD).coerceIn(EXTRA_BUTTON_MIN_WIDTH, maxW)
+            entries.add(FlowButton(w, create))
+        }
+        if (hasInvite) {
+            val copyLabel = Component.translatable("hopline.invite.copy")
+            add(copyLabel, EXTRA_BUTTON_MAX_WIDTH) { x, y, w ->
+                Button.builder(copyLabel) { copyInvite() }.bounds(x, y, w, BUTTON_HEIGHT).build()
             }
-            extraRows = ranges.size
-            val bottomRowY = extraRowY(shift)
-            for ((r, range) in ranges.withIndex()) {
-                val rowY = bottomRowY - (ranges.size - 1 - r) * EXTRA_BUTTON_STEP
-                var used = 0
-                for (i in range) used += widths[i]
-                val total = used + (range.count() - 1) * EXTRA_BUTTON_GAP
-                var bx = (width - total) / 2
-                for (i in range) {
-                    val sb = extra[i]
-                    val w = widths[i]
-                    val widget = Button.builder(sb.label()) { pressed ->
-                        sb.onPress(this)
-                        syncExtra(pressed, sb)
-                    }.bounds(bx, rowY, w, BUTTON_HEIGHT).build()
-                    syncExtra(widget, sb)
-                    extraButtons.add(widget to sb)
-                    addRenderableWidget(widget)
-                    bx += w + EXTRA_BUTTON_GAP
-                }
+            add(revealLabel(), EXTRA_BUTTON_MAX_WIDTH) { x, y, w ->
+                Button.builder(revealLabel()) { btn ->
+                    InviteFields.revealInvites = !InviteFields.revealInvites
+                    btn.message = revealLabel()
+                }.bounds(x, y, w, BUTTON_HEIGHT).build()
+            }
+        }
+        // The "non-premium friends" toggle is a setting: it lives in ⚙ (This world), not here (B47).
+        for (sb in extra) {
+            val w = extraButtonWidth(sb)
+            entries.add(FlowButton(w) { x, y, _ ->
+                val widget = Button.builder(sb.label()) { pressed ->
+                    sb.onPress(this)
+                    syncExtra(pressed, sb)
+                }.bounds(x, y, w, BUTTON_HEIGHT).build()
+                syncExtra(widget, sb)
+                extraButtons.add(widget to sb)
+                widget
+            })
+        }
+        val doneLabel = Component.translatable("gui.done")
+        add(doneLabel, EXTRA_BUTTON_MAX_WIDTH) { x, y, w ->
+            Button.builder(doneLabel) { onClose() }.bounds(x, y, w, BUTTON_HEIGHT).build()
+        }
+
+        val widths = entries.map { it.width }
+        val rows = ButtonFlow.pack(widths, width - EXTRA_ROW_MARGIN, EXTRA_BUTTON_GAP)
+        val bottomRowY = height - BOTTOM_ROW_OFFSET + shift
+        buttonsTop = bottomRowY - (rows.size - 1) * EXTRA_BUTTON_STEP
+        for ((r, row) in rows.withIndex()) {
+            val rowY = bottomRowY - (rows.size - 1 - r) * EXTRA_BUTTON_STEP
+            var total = (row.count() - 1) * EXTRA_BUTTON_GAP
+            for (i in row) total += widths[i]
+            var bx = (width - total) / 2
+            for (i in row) {
+                val entry = entries[i]
+                addRenderableWidget(entry.create(bx, rowY, entry.width))
+                bx += entry.width + EXTRA_BUTTON_GAP
             }
         }
     }
@@ -163,16 +147,10 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         }
     }
 
-    private fun extraRowY(shift: Int): Int =
-        (if (toggleShown) height - 100 else height - 76) + shift
+    /** Top of the panel body: [PANEL_GAP] px above the highest bottom-button row. */
+    private fun panelBottom(): Int = buttonsTop - PANEL_GAP
 
-    /** Top of the panel body: 4 px above the highest control row at the bottom of the screen. */
-    private fun panelBottom(shift: Int): Int {
-        var top = height - 52 + shift
-        if (toggleShown) top = minOf(top, height - 76 + shift)
-        if (extraButtonCount > 0) top = minOf(top, extraRowY(shift) - (extraRows - 1) * EXTRA_BUTTON_STEP)
-        return top - PANEL_GAP
-    }
+    private fun lineStep(): Int = font.lineHeight + LINE_GAP
 
     private fun panelTop(shift: Int): Int = CONTENT_Y + TITLE_GAP + shift
 
@@ -185,10 +163,6 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
             Hopline.LOG.warn("Hopline: could not open {}: {}", update.release.url, e.message)
         }
     }
-
-    /** Label saying whether non-premium (offline) friends may join ([allowed]). */
-    private fun offlineLabel(allowed: Boolean): Component =
-        Component.translatable(if (allowed) "hopline.invite.offline.on" else "hopline.invite.offline.off")
 
     private fun revealLabel(): Component =
         Component.translatable(if (InviteFields.revealInvites) "hopline.serverlist.hide" else "hopline.serverlist.show")
@@ -241,11 +215,11 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         val panelW = panelWidth()
         val panelLeft = width / 2 - panelW / 2
         val bodyTop = panelTop(shift) + PANEL_PAD
-        val bodyBottom = panelBottom(shift) - PANEL_PAD
+        val bodyBottom = panelBottom() - PANEL_PAD
         if (bodyBottom <= bodyTop) return false
         scrollOffset = scrollOffset.coerceIn(0, max)
         val trackX = panelLeft + panelW - PANEL_PAD + 2
-        val step = ((bodyBottom - bodyTop) - (font.lineHeight + 3)).coerceAtLeast(0)
+        val step = ((bodyBottom - bodyTop) - lineStep()).coerceAtLeast(0)
         if (step <= 0) return false
         if (scrollOffset > 0 && inArrow(mouseX, mouseY, arrowX(trackX, ARROW_UP), bodyTop, ARROW_UP)) {
             scrollOffset = (scrollOffset - step).coerceIn(0, max)
@@ -273,9 +247,9 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         val x = width / 2 - panelW / 2 + PANEL_PAD
         val innerWidth = (panelW - PANEL_PAD * 2).coerceAtLeast(1)
         val bodyTop = panelTop(shift) + PANEL_PAD
-        val bodyBottom = panelBottom(shift) - PANEL_PAD
+        val bodyBottom = panelBottom() - PANEL_PAD
         val viewHeight = (bodyBottom - bodyTop).coerceAtLeast(0)
-        val lineHeight = font.lineHeight + 3
+        val lineHeight = lineStep()
         val providers = StatusSections.visibleSorted()
         val baseHeight = measureSections(providers, x, innerWidth, lineHeight, 0)
         if (baseHeight <= viewHeight) return 0
@@ -329,9 +303,9 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         val x = panelLeft + PANEL_PAD
         val innerWidth = (panelW - PANEL_PAD * 2).coerceAtLeast(1)
         val bodyTop = panelTop(shift) + PANEL_PAD
-        val bodyBottom = panelBottom(shift) - PANEL_PAD
+        val bodyBottom = panelBottom() - PANEL_PAD
         val viewHeight = (bodyBottom - bodyTop).coerceAtLeast(0)
-        val lineHeight = font.lineHeight + 3
+        val lineHeight = lineStep()
         val providers = StatusSections.visibleSorted()
         val baseHeight = measureSections(providers, x, innerWidth, lineHeight, 0)
         val scrollable = baseHeight > viewHeight
@@ -409,13 +383,12 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
 
     private companion object {
         // Layout (GUI pixels). The update notice sits at y = 6 with its buttons at y = 17..37, so
-        // with the notice the title and everything below it shift down by 10 px (3 px gap below
-        // the buttons). The scrollable panel body fills the space between the title and the highest
-        // bottom control: the bottom row (Copy / Show-Hide / Done) is at height - 52 + shift, the
-        // "Non-premium friends" button at height - 76 + shift, and the row of section buttons either
-        // there (without the toggle) or at height - 100 + shift (above it). When the section buttons
-        // do not fit on one row they wrap onto a second row above it, pushing the body up by
-        // EXTRA_BUTTON_STEP px.
+        // with the notice the title and everything below it shift down by 10 px. The scrollable
+        // panel body fills the space between the title and the highest bottom-button row. All
+        // bottom buttons (Copy / Show-Hide, section buttons and
+        // Done) are packed by [ButtonFlow] into as few centred rows as fit in the screen width; the
+        // last row sits at height - BOTTOM_ROW_OFFSET + shift and each row above it is one
+        // EXTRA_BUTTON_STEP higher, pushing the body up.
         const val CONTENT_Y = 30
         const val NOTICE_SHIFT = 10
         const val NOTICE_TEXT_Y = 6
@@ -426,7 +399,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         const val NOTICE_HALF = NOTICE_BUTTON_W + NOTICE_GAP / 2
         const val NOTICE = 0xFFFFE58C.toInt()
 
-        const val MAX_PANEL_WIDTH = 480
+        const val MAX_PANEL_WIDTH = 560
         const val PANEL_MARGIN = 8
         const val PANEL_PAD = 8
         const val PANEL_GAP = 4
@@ -435,7 +408,10 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         // connection section beside the invite and players.
         const val TWO_COLUMN_MIN_INNER_WIDTH = 380
         const val COLUMN_GAP = 16
-        const val SECTION_GAP = 6
+        // Measuring and drawing apply the section gap in the same pass, so it cannot depend on
+        // whether the body scrolls: both use this fixed compact gap.
+        const val SECTION_GAP = 4
+        const val LINE_GAP = 2
         const val SCROLL_STEP = 24.0
         const val SCROLLBAR_WIDTH = 3
         const val ARROW_UP = "▲"
@@ -445,6 +421,7 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         const val ARROW_PAD = 2
         const val EXTRA_BUTTON_MIN_WIDTH = 80
         const val EXTRA_BUTTON_MAX_WIDTH = 160
+        const val BOTTOM_ROW_OFFSET = 28
         const val EXTRA_LABEL_PAD = 12
         const val EXTRA_ROW_MARGIN = 20
         const val EXTRA_BUTTON_GAP = 4
@@ -453,3 +430,6 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
         const val EXTRA_BUTTON_STEP = BUTTON_HEIGHT + EXTRA_BUTTON_GAP
     }
 }
+
+/** One entry of the bottom-button flow: its width and how to build the [Button] at a given x, y. */
+private class FlowButton(val width: Int, val create: (Int, Int, Int) -> Button)
