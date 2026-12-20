@@ -47,6 +47,12 @@ internal class HoplineStatusScreen(private val parent: Screen?) : HoplineScreen(
                 if (Minecraft.getInstance().currentScreen === this) rebuildWidgets()
             }
         }
+        addRenderableWidget(
+            Button.builder(Component.literal("⚙")) { Minecraft.getInstance().show(HoplineSettingsScreen(this)) }
+                .bounds(width - 24, 4, 20, 20)
+                .tooltip(Tooltip.create(Component.translatable("hopline.settings.title")))
+                .build()
+        )
         if (update != null) {
             addRenderableWidget(Button.builder(Component.translatable("hopline.update.notes")) { openNotes(update) }
                 .bounds(cx - NOTICE_HALF, NOTICE_BUTTON_Y, NOTICE_BUTTON_W, NOTICE_BUTTON_H).build())

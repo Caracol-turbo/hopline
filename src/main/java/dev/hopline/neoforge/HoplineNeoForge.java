@@ -2,6 +2,7 @@ package dev.hopline.neoforge;
 
 import dev.hopline.Hopline;
 import dev.hopline.client.HoplineClient;
+import dev.hopline.client.settings.HoplineSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
 import net.neoforged.api.distmarker.Dist;
@@ -34,6 +35,11 @@ public class HoplineNeoForge {
                     // After the chat screen has closed, or it would close the invite screen.
                     Minecraft mc = Minecraft.getInstance();
                     HoplineClient.openNextTick(() -> HoplineClient.invite(mc));
+                    return 1;
+                }))
+                .then(Commands.literal("settings").executes(ctx -> {
+                    // After the chat screen has closed, or it would close the settings screen.
+                    HoplineClient.openNextTick(() -> HoplineSettings.open(null));
                     return 1;
                 }))
         );

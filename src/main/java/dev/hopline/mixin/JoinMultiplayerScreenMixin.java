@@ -2,8 +2,13 @@ package dev.hopline.mixin;
 
 import dev.hopline.Hopline;
 import dev.hopline.client.InviteFields;
+import dev.hopline.client.settings.HoplineSettings;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -12,7 +17,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(JoinMultiplayerScreen.class)
-public abstract class JoinMultiplayerScreenMixin {
+public abstract class JoinMultiplayerScreenMixin extends Screen {
+    protected JoinMultiplayerScreenMixin(Component title) { super(title); }
 
     @Shadow
     protected net.minecraft.client.gui.screens.multiplayer.ServerSelectionList serverSelectionList;
@@ -41,6 +47,12 @@ public abstract class JoinMultiplayerScreenMixin {
             serverSelectionList.updateOnlineServers(servers);
         }
         dev.hopline.join.ActiveTunnel.closeIfDisconnected(net.minecraft.client.Minecraft.getInstance().level != null);
+        addRenderableWidget(
+            Button.builder(Component.literal("\u2699"), btn -> HoplineSettings.open((Screen) this))
+                .bounds(width - 24, 4, 20, 20)
+                .tooltip(Tooltip.create(Component.translatable("hopline.settings.title")))
+                .build()
+        );
     }
 
     @Inject(method = "join(Lnet/minecraft/client/multiplayer/ServerData;)V", at = @At("HEAD"), cancellable = true)

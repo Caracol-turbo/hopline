@@ -22,6 +22,12 @@ change within the 1.x line.
 - `dev.hopline.client.HoplineClient.openNextTick(Runnable)` — runs the action on the client thread on a later tick, once no chat screen is open; commands typed in chat must open screens through it.
 - `dev.hopline.client.InviteFields` — invite codes in vanilla's server screens for every registered `InviteScheme`: masking, paste clean-up, entry naming, adding to the server list, and routing joins and pings (`revealInvites`, `maskedInvite`, `addToList`, ...).
 
+## dev.hopline.client.settings
+
+- `dev.hopline.client.settings.SettingsPage` — a page another mod adds to Hopline's settings screen (`id`, `order`, `title`, `description`, `open`); shown as a button that opens the screen `open` returns, sorted by `order` then `id`.
+- `dev.hopline.client.settings.SettingsPages` — registry of settings pages (`register`, `sorted`); registering the same `id` replaces the old page and closing the returned `HookRegistration` removes it.
+- `dev.hopline.client.settings.HoplineSettings` — opens Hopline's settings screen (`open(parent)`). Client thread.
+
 ## dev.hopline.client.status
 
 - `dev.hopline.client.status.StatusPlayer` — one player row of the status screen (`name`, `route`, `rttMs`, null when latency is unknown).
