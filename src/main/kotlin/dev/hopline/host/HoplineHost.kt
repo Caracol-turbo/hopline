@@ -78,6 +78,7 @@ internal object HoplineHost {
         transports.start()
         Thread({
             val host = P2pHost(store = null, roomId = room, lanPort = port, keyFile = keyDir.resolve("p2p-key"), useUpnp = true)
+            host.onRelayChanged = { s.p2pTransport = it }
             val offer = try {
                 host.start()
             } catch (e: Exception) {

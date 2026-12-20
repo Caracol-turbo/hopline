@@ -35,6 +35,17 @@ class P2pHost(
     @Volatile
     var onGuestP2pFailed: ((String) -> Unit)? = null
 
+    /** Called with a rebuilt offer when the home relay changes after [start], so new guests get the new relay URL. */
+    @Volatile
+    var onRelayChanged: ((Transport) -> Unit)? = null
+
+    @Volatile
+    private var offerPubRaw: ByteArray? = null
+    @Volatile
+    private var offerCandidates: List<Candidate>? = null
+    @Volatile
+    private var offerVoicePort: Int? = null
+
     @Volatile
     private var engine: P2pEngine? = null
 
@@ -44,6 +55,9 @@ class P2pHost(
     @Volatile
     private var pollThread: Thread? = null
     private var keepaliveThread: Thread? = null
+
+    @Volatile
+    private var recheckThread: Thread? = null
 
     @Volatile
     private var ntfySubscriber: NtfySignal.Subscriber? = null
@@ -153,12 +167,15 @@ class P2pHost(
             }
         }
 
+        val voicePort = VoiceChat.hostPort(lanPort)
+        offerPubRaw = pubRaw
+        offerCandidates = candidates
+        offerVoicePort = voicePort
         val relay = if (stopped.get()) null else startRelay(pubRaw, keyPair, candidates)
 
         Hopline.LOG.info("P2P host listening on UDP port {} with {} candidate(s)", eng.localPort, candidates.size)
         P2pDiagnostics.listening = true
         TunnelGuests.hosting = true
-        val voicePort = VoiceChat.hostPort(lanPort)
         if (voicePort != null) voiceBridge = HostVoiceBridge(eng, voicePort)
         return P2pSignal.encodeOffer(pubRaw, candidates, relay?.relayUrl, relay?.let { relayIdentity?.endpointId }, voicePort)
     }
@@ -181,7 +198,12 @@ class P2pHost(
         } else {
             val identity = dev.hopline.p2p.relay.RelayIdentity.loadOrCreate(keyFile.resolveSibling("relay-key"))
             relayIdentity = identity
-            connectRelay(home, identity, pubRaw, keyPair, candidates)
+            val client = connectRelay(home, identity, pubRaw, keyPair, candidates)
+            val relayMap = dev.hopline.p2p.relay.RelayMap
+            if (shouldRecheck(relayMap.lastPick, relayMap.relays(), false)) {
+                scheduleRelayRecheck(pubRaw, keyPair, candidates)
+            }
+            client
         }
     } catch (e: Exception) {
         Hopline.LOG.warn("P2P relay failed to start: {}", e.message)
@@ -244,15 +266,94 @@ class P2pHost(
                 if (stopped.get()) return@Thread
                 val next = dev.hopline.p2p.relay.RelayMap.pickHome() ?: return@Thread
                 if (next == failedHome || stopped.get()) return@Thread
-                val identity = relayIdentity ?: return@Thread
-                Hopline.LOG.info("P2P relay: switching from {} to {}", failedHome, next)
-                val old = relayClient
-                val replacement = connectRelay(next, identity, pubRaw, keyPair, candidates)
-                if (old != null && old !== replacement) runCatching { old.close() }
+                switchRelay(failedHome, next, pubRaw, keyPair, candidates)
             } catch (e: Exception) {
                 Hopline.LOG.warn("P2P relay restart failed: {}", e.message)
             }
         }, "Hopline-Relay-Restart").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Switches the home relay connection from [from] to [to]: connects the new client, closes the
+     * old one and republishes the offer so new guests get the new relay URL. Null when stopped,
+     * without a relay identity or when the connection fails.
+     */
+    private fun switchRelay(
+        from: String,
+        to: String,
+        pubRaw: ByteArray,
+        keyPair: KeyPair,
+        candidates: List<Candidate>,
+    ): dev.hopline.p2p.relay.RelayClient? {
+        synchronized(relayRestartLock) {
+            if (stopped.get()) return null
+            val identity = relayIdentity ?: return null
+            Hopline.LOG.info(
+                "P2P relay: switching from {} to {}",
+                dev.hopline.p2p.relay.RelayMap.regionOf(from),
+                dev.hopline.p2p.relay.RelayMap.regionOf(to),
+            )
+            val old = relayClient
+            val replacement = connectRelay(to, identity, pubRaw, keyPair, candidates)
+            if (old != null && old !== replacement) runCatching { old.close() }
+            publishOffer(to)
+            return replacement
+        }
+    }
+
+    /** Rebuilds the host offer with [relayUrl] and hands it to [onRelayChanged] after a relay switch. */
+    private fun publishOffer(relayUrl: String?) {
+        val pubRaw = offerPubRaw ?: return
+        val candidates = offerCandidates ?: return
+        val offer = P2pSignal.encodeOffer(pubRaw, candidates, relayUrl, relayIdentity?.endpointId, offerVoicePort)
+        onRelayChanged?.invoke(offer)
+    }
+
+    /** Schedules the one-time home-relay re-check [RELAY_RECHECK_DELAY_MS] after start. */
+    private fun scheduleRelayRecheck(pubRaw: ByteArray, keyPair: KeyPair, candidates: List<Candidate>) {
+        val thread = Thread({
+            runRelayRecheck(pubRaw, keyPair, candidates)
+        }, "Hopline-Relay-Recheck").apply { isDaemon = true }
+        recheckThread = thread
+        thread.start()
+    }
+
+    /**
+     * One-time re-check after start: when the first pick was FASTEST (an n0 relay beat ours), no
+     * guest uses the relay path and a fresh probe picks our own relay, move to it.
+     */
+    private fun runRelayRecheck(pubRaw: ByteArray, keyPair: KeyPair, candidates: List<Candidate>) {
+        try {
+            Thread.sleep(RELAY_RECHECK_DELAY_MS)
+        } catch (_: InterruptedException) {
+            return
+        }
+        if (stopped.get()) return
+        val eng = engine ?: return
+        val relayMap = dev.hopline.p2p.relay.RelayMap
+        if (!shouldRecheck(relayMap.lastPick, relayMap.relays(), eng.hasRelaySessions())) return
+        val next = try {
+            relayMap.pickHome()
+        } catch (e: Exception) {
+            Hopline.LOG.warn("P2P relay re-check failed: {}", e.message)
+            return
+        } ?: return
+        val pick = relayMap.lastPick
+        val current = relayClient?.relayUrl ?: return
+        if (stopped.get() || next == current || !relayMap.isOwnRelay(next)) return
+        val switched = try {
+            switchRelay(current, next, pubRaw, keyPair, candidates)
+        } catch (e: Exception) {
+            Hopline.LOG.warn("P2P relay re-check switch failed: {}", e.message)
+            null
+        }
+        if (switched != null) {
+            Hopline.LOG.info(
+                "P2P relay: re-check moved home relay to {} ({} ms)",
+                relayMap.regionOf(next),
+                pick?.latencyMs ?: 0L,
+            )
+        }
     }
 
     /** A join request or failure report sealed with the world's signaling key (ntfy or relay). */
@@ -317,6 +418,8 @@ class P2pHost(
         pollThread = null
         keepaliveThread?.interrupt()
         keepaliveThread = null
+        recheckThread?.interrupt()
+        recheckThread = null
         voiceBridge?.close()
         voiceBridge = null
         engine?.close()
@@ -635,6 +738,7 @@ class P2pHost(
         private const val LOCAL_CLOCK_MAX_AGE_MS = 300_000L
         const val KEEPALIVE_INTERVAL_MS = 15_000L
         private const val MAX_RELAY_RESTARTS = 2
+        private const val RELAY_RECHECK_DELAY_MS = 45_000L
         val keepaliveRng = java.security.SecureRandom()
         private const val KEY_FILE_SIZE = Crypto.PRIVATE_KEY_SIZE + Crypto.PUBLIC_KEY_SIZE
         private const val SIGNAL_POLL_INTERVAL_MS = 2_000L
@@ -642,3 +746,12 @@ class P2pHost(
         private const val UPNP_SETUP_TIMEOUT_MS = 6000L
     }
 }
+
+/**
+ * Whether the one-time post-start re-check can help: the first pick was FASTEST (an n0 relay beat
+ * ours), at least one configured relay is our own, and no guest is using the relay path right now.
+ */
+internal fun shouldRecheck(lastPick: dev.hopline.p2p.relay.RelayMap.RelayPick?, relays: List<String>, hasRelaySessions: Boolean): Boolean =
+    !hasRelaySessions &&
+        lastPick?.reason == dev.hopline.p2p.relay.RelayMap.PickReason.FASTEST &&
+        relays.any { dev.hopline.p2p.relay.RelayMap.isOwnRelay(it) }

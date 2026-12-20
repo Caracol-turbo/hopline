@@ -202,6 +202,9 @@ internal class P2pEngine {
     private fun isRelay(addr: InetSocketAddress?): Boolean =
         addr != null && addr.isUnresolved && addr.hostString == RELAY_HOST
 
+    /** True when any session currently sends through the relay placeholder path. */
+    fun hasRelaySessions(): Boolean = statsSnapshot.any { isRelay(it.peerAddress) }
+
     private fun withRelay(resolved: List<ResolvedCandidate>, relayPeer: ByteArray?): List<ResolvedCandidate> =
         if (relayPeer == null) resolved else resolved + ResolvedCandidate(RELAY_KIND, relayAddress(relayPeer))
 
