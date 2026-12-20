@@ -50,6 +50,13 @@ object HoplineClient {
     @Volatile
     var lastDisconnectReasonKey: String? = null
 
+    /**
+     * The integrated server whose stopServer() has returned: vanilla has then disconnected its
+     * players, including the guests that reach it through the P2P tunnel.
+     */
+    @Volatile
+    private var lastStoppedServer: Any? = null
+
     @JvmStatic
     fun init() {
         InviteSchemes.register(HopScheme)
@@ -103,9 +110,11 @@ object HoplineClient {
         val inWorld = mc.level != null
         if (inWorld) lastJoinWasInvite = false
         ActiveTunnel.tick(inWorld)
-        // Stop sharing when the shared world is closed.
+        // Stop sharing when the shared world is closed, but only once the integrated server has
+        // finished stopping: stopServer() disconnects the guests (PlayerList.removeAll), and the
+        // tunnel must stay open long enough to flush those last packets to them.
         val session = HoplineHost.current()
-        if (session != null && mc.singleplayerServer !== session.server) {
+        if (session != null && mc.singleplayerServer !== session.server && serverStopped(session.server)) {
             HoplineHost.stop()
             if (ownsPlayers) {
                 ownsPlayers = false
@@ -206,6 +215,20 @@ object HoplineClient {
     fun onIntegratedServerStarted(server: IntegratedServer) {
         HoplinePlayers.reapplyPolicy(server)
     }
+
+    /**
+     * Called from IntegratedServerMixin when IntegratedServer.stopServer() has returned, after
+     * vanilla sent every remaining player the "Server closed" disconnect. Hosting a world may stop
+     * only from then on.
+     */
+    @JvmStatic
+    fun onIntegratedServerStopped(server: IntegratedServer) {
+        lastStoppedServer = server
+    }
+
+    /** True when [server] has finished stopping, or is not an integrated server that needs waiting for. */
+    private fun serverStopped(server: Any): Boolean =
+        server !is IntegratedServer || lastStoppedServer === server
 
     private fun levelIdOf(server: IntegratedServer): String? =
         (server as? HoplineServerAccessor)?.`hopline$getStorageSource`()?.levelId

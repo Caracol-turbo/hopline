@@ -22,4 +22,10 @@ public abstract class IntegratedServerMixin {
             HoplineClient.onIntegratedServerStarted((IntegratedServer) (Object) this);
         }
     }
+
+    /** Runs after stopServer() returns, when vanilla has already sent the players their disconnect. */
+    @Inject(method = "stopServer", at = @At("RETURN"))
+    private void hopline$afterStopServer(CallbackInfo ci) {
+        HoplineClient.onIntegratedServerStopped((IntegratedServer) (Object) this);
+    }
 }

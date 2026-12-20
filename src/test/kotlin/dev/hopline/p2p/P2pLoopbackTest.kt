@@ -3,7 +3,9 @@ package dev.hopline.p2p
 import dev.hopline.transport.Transport
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -21,10 +23,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Random
 import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class P2pLoopbackTest {
 
@@ -64,6 +69,50 @@ class P2pLoopbackTest {
                     t.start()
                 }
             }, "Test-Echo-Accept").apply { isDaemon = true }.start()
+        }
+
+        override fun close() {
+            running.set(false)
+            try {
+                serverSocket.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** TCP backend for the host bridge: writes [payload] once on accept, then keeps the socket open. */
+    private class BlastServer(private val payload: ByteArray) : AutoCloseable {
+        private val serverSocket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        private val running = AtomicBoolean(true)
+        val written = CountDownLatch(1)
+
+        val port: Int get() = serverSocket.localPort
+
+        init {
+            Thread({
+                while (running.get() && !serverSocket.isClosed) {
+                    val client = try {
+                        serverSocket.accept()
+                    } catch (_: Exception) {
+                        break
+                    }
+                    Thread({
+                        try {
+                            val out = client.getOutputStream()
+                            out.write(payload)
+                            out.flush()
+                            written.countDown()
+                            while (running.get()) Thread.sleep(20)
+                        } catch (_: Exception) {
+                        } finally {
+                            try {
+                                client.close()
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }, "Test-Blast-Worker").apply { isDaemon = true }.start()
+                }
+            }, "Test-Blast-Accept").apply { isDaemon = true }.start()
         }
 
         override fun close() {
@@ -403,6 +452,76 @@ class P2pLoopbackTest {
                     client.close()
                     host.stop()
                 }
+            }
+        }
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    fun `host stop drains the last bytes it wrote to the guest`(@TempDir tempDir: Path) {
+        val backend = FolderSignalStore(tempDir.resolve("cloud"))
+        val keyFile = tempDir.resolve("p2p-key")
+        val roomId = "world-drain"
+        val payload = ByteArray(128 * 1024).also { Random(2026L).nextBytes(it) }
+
+        BlastServer(payload).use { blast ->
+            val host = P2pHost(
+                store = backend,
+                roomId = roomId,
+                lanPort = blast.port,
+                keyFile = keyFile,
+                stunServers = emptyList(),
+                includeLoopback = true,
+                candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+            )
+            val offer = host.start()
+            assertNotNull(offer, "Host should publish a p2p offer")
+            offer!!
+            val client = P2pClient(
+                store = backend,
+                roomId = roomId,
+                offer = offer,
+                stunServers = emptyList(),
+                peerName = "Alex",
+                includeLoopback = true,
+                candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+            )
+            try {
+                val localPort = client.connect(timeoutMs = 12_000L)
+                assertNotNull(localPort, "Client should connect over loopback")
+                localPort!!
+                Socket("127.0.0.1", localPort).use { socket ->
+                    socket.soTimeout = 20_000
+                    val actual = ByteArray(payload.size)
+                    val read = AtomicInteger(0)
+                    val readError = AtomicReference<Throwable?>(null)
+                    val reader = Thread({
+                        try {
+                            val input = socket.getInputStream()
+                            while (read.get() < payload.size) {
+                                val n = input.read(actual, read.get(), payload.size - read.get())
+                                if (n < 0) break
+                                read.addAndGet(n)
+                            }
+                        } catch (t: Throwable) {
+                            // Vanilla closes the guest socket once the host's Close frame arrives; keep
+                            // the error only if bytes are still missing when the stream broke.
+                            if (read.get() < payload.size) readError.set(t)
+                        }
+                    }, "Test-Drain-Reader").apply { isDaemon = true; start() }
+
+                    assertTrue(blast.written.await(10, TimeUnit.SECONDS), "The host backend should have written its payload")
+                    host.stop()
+
+                    reader.join(15_000L)
+                    assertFalse(reader.isAlive, "The guest stream should end once the host has stopped")
+                    assertNull(readError.get(), "Guest read failed: ${readError.get()}")
+                    assertEquals(payload.size, read.get(), "The guest must receive every byte written before stop")
+                    assertArrayEquals(payload, actual)
+                }
+            } finally {
+                client.close()
+                host.stop()
             }
         }
     }

@@ -408,6 +408,15 @@ class P2pHost(
 
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
+        // Keep the relay and the engine open until the guests' last packets (the "Server closed"
+        // disconnect when the host quits) have left every KCP buffer, relay queue and bridge socket.
+        val eng = engine
+        if (eng != null) {
+            val startedNs = System.nanoTime()
+            val drained = eng.drain(STOP_DRAIN_TIMEOUT_MS)
+            val elapsedMs = (System.nanoTime() - startedNs) / 1_000_000L
+            Hopline.LOG.debug("P2P host stop: drained in {} ms (timed out: {})", elapsedMs, !drained)
+        }
         P2pDiagnostics.listening = false
         TunnelGuests.hosting = false
         val sub = ntfySubscriber
@@ -747,6 +756,7 @@ class P2pHost(
         const val KEEPALIVE_INTERVAL_MS = 15_000L
         private const val MAX_RELAY_RESTARTS = 2
         private const val RELAY_RECHECK_DELAY_MS = 45_000L
+        private const val STOP_DRAIN_TIMEOUT_MS = 1_500L
         val keepaliveRng = java.security.SecureRandom()
         private const val KEY_FILE_SIZE = Crypto.PRIVATE_KEY_SIZE + Crypto.PUBLIC_KEY_SIZE
         private const val SIGNAL_POLL_INTERVAL_MS = 2_000L

@@ -70,6 +70,14 @@ internal class P2pEngine {
     @Volatile
     private var statsSnapshot: List<P2pSessionStats> = emptyList()
 
+    /** Whether any session still has bytes to send (see [refreshPendingSend]); read by [drain]. */
+    @Volatile
+    private var pendingSend: Boolean = false
+
+    /** When [pendingSend] was last measured, in [System.nanoTime] units; [drain] waits for a fresh one. */
+    @Volatile
+    private var pendingCheckedAtNs: Long = 0L
+
     private val punchAccumulators = ConcurrentHashMap<Int, PunchAccumulator>()
 
     init {
@@ -341,6 +349,35 @@ internal class P2pEngine {
         } catch (_: Exception) {
         }
         punchAccumulators.clear()
+        pendingSend = false
+    }
+
+    /**
+     * Blocks the caller until every session has nothing left to send: every open stream's KCP send
+     * buffer and queue are empty, no relay packet is waiting for the pacer or the relay client, and
+     * the bridge sockets hold no bytes the engine has not read yet; or until [timeoutMillis]
+     * passes. Polls every 20 ms while the I/O thread keeps flushing. Returns true when everything
+     * went out, false when the timeout passed first. Returns at once on the engine thread.
+     */
+    fun drain(timeoutMillis: Long): Boolean {
+        if (Thread.currentThread() === ioThread) return !pendingSend
+        if (closed.get() || !running.get()) return !pendingSend
+        val startedNs = System.nanoTime()
+        val timeoutNs = timeoutMillis.coerceAtLeast(0L) * 1_000_000L
+        while (true) {
+            if (closed.get() || !running.get()) return true
+            // Only trust a snapshot taken after the caller started: an older one may predate the
+            // data it was asked to wait for.
+            val checkedAt = pendingCheckedAtNs
+            if (checkedAt - startedNs > 0L && !pendingSend) return true
+            if (System.nanoTime() - startedNs >= timeoutNs) return !pendingSend
+            try {
+                Thread.sleep(DRAIN_POLL_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return !pendingSend
+            }
+        }
     }
 
     // ---------------------------------------------------------------- unreliable datagrams (voice chat)
@@ -386,6 +423,7 @@ internal class P2pEngine {
                 val nowMs = nowNs / 1_000_000L
 
                 tickSessions(nowNs, nowMs)
+                refreshPendingSend()
 
                 if (nowMs - lastStatsRefreshMs >= STATS_REFRESH_MS) {
                     lastStatsRefreshMs = nowMs
@@ -405,6 +443,8 @@ internal class P2pEngine {
         } finally {
             teardownAllSessions()
             refreshStats()
+            pendingSend = false
+            pendingCheckedAtNs = System.nanoTime()
         }
     }
 
@@ -1000,6 +1040,48 @@ internal class P2pEngine {
         sessions.clear()
     }
 
+    /**
+     * Measures whether any session still has bytes to send, for [drain]. Runs on the I/O thread:
+     * the sessions, their KCP state and the relay queues belong to it. A closing stream is skipped
+     * because [tickStreams] no longer pumps or flushes it, so its leftovers never go out.
+     */
+    private fun refreshPendingSend() {
+        var pending = relayBacklog() > 0
+        if (!pending) {
+            for (session in sessions.values) {
+                if (session.relayQueue.isNotEmpty() || session.relayPriority.isNotEmpty()) {
+                    pending = true
+                    break
+                }
+                for (stream in session.streams.values) {
+                    if (stream.closing) continue
+                    if (stream.kcp.waitSnd() > 0 ||
+                        stream.inboundBytes.get() > 0L ||
+                        stream.inboundFromTcp.isNotEmpty() ||
+                        bridgeHasUnreadBytes(stream)
+                    ) {
+                        pending = true
+                        break
+                    }
+                }
+                if (pending) break
+            }
+        }
+        pendingSend = pending
+        pendingCheckedAtNs = System.nanoTime()
+    }
+
+    /** True when the stream's bridge socket holds bytes its TCP reader has not taken yet. */
+    private fun bridgeHasUnreadBytes(stream: StreamState): Boolean {
+        val socket = stream.socket ?: return false
+        if (stream.socketClosed || socket.isClosed) return false
+        return try {
+            socket.getInputStream().available() > 0
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun sendUdp(session: SessionState, bytes: ByteArray, target: InetSocketAddress) {
         if (relayOnly && !isRelay(target)) return
         if (isRelay(target)) {
@@ -1294,6 +1376,7 @@ internal class P2pEngine {
     private companion object {
         private const val MAX_UDP_PACKET = 2048
         private const val IO_LOOP_MS = 5L
+        private const val DRAIN_POLL_MS = 20L
         private const val STATS_REFRESH_MS = 100L
         private const val PUNCH_INTERVAL_MS = 25L
         private const val CLIENT_PUNCH_DURATION_MS = 70_000L
