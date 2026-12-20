@@ -7,6 +7,8 @@
   "hopline.serverlist.hide": "Hide",
   "hopline.serverlist.reveal_tooltip": "Show or hide the invite (it's secret: don't show it on streams or screenshots)",
   "hopline.serverlist.motd": "Hopline invite · joinable while the host is playing",
+  "hopline.serverlist.motd.online": "Hopline invite · host online",
+  "hopline.serverlist.motd.offline": "Host offline",
   "hopline.invite.button": "Invite friends",
   "hopline.invite.button_tooltip": "Get a code your friends paste in Multiplayer → Direct Connection",
   "hopline.invite.title": "Invite friends",

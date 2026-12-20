@@ -26,6 +26,7 @@ class P2pHost(
 ) {
     private val started = AtomicBoolean(false)
     private val stopped = AtomicBoolean(false)
+    private val presenceResponder = PresenceResponder()
     private val handledSignals = HashSet<String>()
     private val readAttempts = HashMap<String, Int>()
     private val handledRequestIds = HashSet<String>()
@@ -231,12 +232,19 @@ class P2pHost(
         candidates: List<Candidate>,
     ): dev.hopline.p2p.relay.RelayClient {
         val signalKey = NtfySignal.key(roomId, P2pSignal.encodeBase64(pubRaw))
+        var ref: dev.hopline.p2p.relay.RelayClient? = null
         val client = dev.hopline.p2p.relay.RelayClient(
             relayUrl = home,
             identity = identity,
             onDatagram = { source, data ->
-                val sealed = dev.hopline.p2p.relay.RelaySignal.decode(data)
-                if (sealed != null) {
+                val presence = dev.hopline.p2p.relay.RelaySignal.decode(
+                    data,
+                    dev.hopline.p2p.relay.RelaySignal.KIND_PRESENCE,
+                )
+                val sealed = if (presence == null) dev.hopline.p2p.relay.RelaySignal.decode(data) else null
+                if (presence != null) {
+                    answerPresence(ref, signalKey, source, presence)
+                } else if (sealed != null) {
                     handleSealedSignal(signalKey, sealed, "relay", keyPair, candidates)
                 } else {
                     // Session traffic of a guest using the relay path.
@@ -256,11 +264,34 @@ class P2pHost(
                 restartRelayOnDenied(pubRaw, keyPair, candidates, home)
             },
         )
+        ref = client
         engine?.attachRelay({ peer, bytes -> client.send(peer, bytes) }, home, { client.queuedSends() })
         relayClient = client
         P2pDiagnostics.relayProvider = { client.relayUrl to client.state.name.lowercase() }
         client.start()
         return client
+    }
+
+    /** Answers a server-list presence ping (sealed with the signaling key); never throws, rate-limited. */
+    private fun answerPresence(
+        relay: dev.hopline.p2p.relay.RelayClient?,
+        signalKey: ByteArray,
+        source: ByteArray,
+        sealed: String,
+    ) {
+        try {
+            if (relay == null) return
+            val plain = NtfySignal.open(signalKey, sealed) ?: return
+            val nonce = Presence.decodePing(plain) ?: return
+            if (!presenceResponder.allow(source)) return
+            val ack = NtfySignal.seal(signalKey, Presence.encodeAck(nonce))
+            relay.send(
+                source,
+                dev.hopline.p2p.relay.RelaySignal.encode(dev.hopline.p2p.relay.RelaySignal.KIND_PRESENCE_ACK, ack),
+            )
+        } catch (_: Exception) {
+            // A malformed or abusive ping is never worth more than ignoring it.
+        }
     }
 
     /** Backs off from a relay that rejected our token: re-picks a home, once per denial, up to [MAX_RELAY_RESTARTS]. */

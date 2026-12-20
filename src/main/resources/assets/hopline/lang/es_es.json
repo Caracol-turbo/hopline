@@ -7,6 +7,8 @@
   "hopline.serverlist.hide": "Ocultar",
   "hopline.serverlist.reveal_tooltip": "Mostrar u ocultar la invitación (es secreta: no la enseñes en directos ni capturas)",
   "hopline.serverlist.motd": "Invitación Hopline · se puede entrar mientras el anfitrión juega",
+  "hopline.serverlist.motd.online": "Invitación de Hopline · anfitrión en línea",
+  "hopline.serverlist.motd.offline": "Anfitrión desconectado",
   "hopline.invite.button": "Invitar amigos",
   "hopline.invite.button_tooltip": "Obtén un código que tus amigos pegan en Multijugador → Conexión directa",
   "hopline.invite.title": "Invitar amigos",

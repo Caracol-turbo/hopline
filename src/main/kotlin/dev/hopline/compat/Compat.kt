@@ -610,6 +610,14 @@ fun markPinged(data: net.minecraft.client.multiplayer.ServerData) {
     /*data.pinged = true*/
 }
 
+/** Marks a server-list entry as unreachable (before 1.20.5 a ping of -1 already shows the icon). */
+fun markUnreachable(data: net.minecraft.client.multiplayer.ServerData) {
+    //? if >=1.20.5 {
+    data.setState(net.minecraft.client.multiplayer.ServerData.State.UNREACHABLE)
+    //?} else
+    /*data.pinged = true*/
+}
+
 fun EditBox.cursorToEnd() {
     //? if >=1.20.5 {
     moveCursorToEnd(false)
