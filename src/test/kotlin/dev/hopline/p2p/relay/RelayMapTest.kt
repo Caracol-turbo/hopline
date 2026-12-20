@@ -178,12 +178,30 @@ class RelayMapTest {
     }
 
     @Test
-    fun `chooseDetailed picks n0's fastest when our relay is more than 150 ms slower`() {
+    fun `chooseDetailed picks n0's fastest when our relay is over 600 ms and more than 150 ms slower`() {
         val n0Eu = RelayMap.BUILTIN_RELAYS[0].url
         val own = "https://relay.example.com"
-        val latencies = linkedMapOf<String, Long?>(n0Eu to 40L, own to 200L)
+        val latencies = linkedMapOf<String, Long?>(n0Eu to 40L, own to 650L)
         val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
         assertEquals(RelayMap.RelayPick(n0Eu, 40L, RelayMap.PickReason.FASTEST), pick)
+    }
+
+    @Test
+    fun `chooseDetailed prefers our relay under 600 ms even when n0 is much faster`() {
+        val n0Eu = RelayMap.BUILTIN_RELAYS[0].url
+        val own = RelayMap.BUILTIN_RELAYS.last().url
+        val latencies = linkedMapOf<String, Long?>(n0Eu to 108L, own to 469L)
+        val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
+        assertEquals(RelayMap.RelayPick(own, 469L, RelayMap.PickReason.PREFERRED), pick)
+    }
+
+    @Test
+    fun `chooseDetailed prefers our relay over 600 ms when it is within 150 ms of n0's best`() {
+        val n0Eu = RelayMap.BUILTIN_RELAYS[0].url
+        val own = RelayMap.BUILTIN_RELAYS.last().url
+        val latencies = linkedMapOf<String, Long?>(n0Eu to 500L, own to 640L)
+        val pick = RelayMap.chooseDetailed(latencies, "Europe/Madrid")
+        assertEquals(RelayMap.RelayPick(own, 640L, RelayMap.PickReason.PREFERRED), pick)
     }
 
     @Test

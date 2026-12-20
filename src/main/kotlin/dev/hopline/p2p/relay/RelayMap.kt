@@ -35,6 +35,9 @@ object RelayMap {
     /** How much slower than the fastest relay our own relay may be and still be preferred. */
     const val OWN_RELAY_MAX_EXTRA_MS = 150L
 
+    /** Our own relay is preferred at or below this latency, even when n0's is faster. */
+    const val OWN_RELAY_MAX_MS = 600L
+
     /** The last home relay chosen by [pickHome], for status screens; null before the first pick. */
     @Volatile
     var lastPick: RelayPick? = null
@@ -63,7 +66,7 @@ object RelayMap {
     private const val TOKEN_PROPERTY = "hopline.relay.token"
     private const val RATE_PROPERTY = "hopline.relay.rateKBps"
     private const val PROBE_TIMEOUT_MILLIS = 3_000L
-    private const val PROBE_ROUNDS = 3
+    private const val PROBE_ROUNDS = 4
     private const val TIE_MIN_MILLIS = 15.0
     private const val TIE_FRACTION = 0.15
     private const val UNHEALTHY_MILLIS = 30 * 60 * 1000L
@@ -183,7 +186,7 @@ object RelayMap {
     }
 
     /**
-     * The relay to use as "home": every relay is probed at once (three `GET /ping` on one keep-alive
+     * The relay to use as "home": every relay is probed at once (four `GET /ping` on one keep-alive
      * connection, the first warming it up, so DNS/TCP/TLS do not skew the comparison) and the one
      * with the lowest latency wins, with the PC's timezone breaking near-ties (see [choose]).
      * Relays marked unhealthy (see [markUnhealthy]) are not probed, unless all are. The first
@@ -235,8 +238,9 @@ object RelayMap {
 
     /**
      * Picks the home relay from measured latencies, in milliseconds (`null` = no reply), and says why:
-     * our own relays (see [isOwnRelay]) are preferred over n0's public ones when the best of ours is at
-     * most [OWN_RELAY_MAX_EXTRA_MS] slower than the best of the rest; otherwise the fastest wins.
+     * our own relays (see [isOwnRelay]) are preferred over n0's public ones when the best of ours
+     * is at most [OWN_RELAY_MAX_MS], even if n0's is faster, or at most [OWN_RELAY_MAX_EXTRA_MS]
+     * slower than the best of the rest; otherwise the fastest wins.
      * Within each group the fastest relay wins unless another relay is within max(15 ms, 15 %) of it
      * *and* lies in the region of [tz]: Europe and Africa timezones are "eu", America is "us", Asia,
      * Australia and Pacific are "ap"; n0's euc1 is "eu", use1/usw1 "us", aps1 "ap", the built-in
@@ -259,11 +263,15 @@ object RelayMap {
         val others = answered.filter { !isOwnRelay(it.key) }
         val bestOwn = pickWithTies(own, tz)
         val bestOther = pickWithTies(others, tz)
-        return if (bestOwn != null && (bestOther == null || bestOwn.value!! - bestOther.value!! <= OWN_RELAY_MAX_EXTRA_MS)) {
-            RelayPick(bestOwn.key, bestOwn.value, PickReason.PREFERRED)
-        } else {
-            RelayPick(bestOther!!.key, bestOther.value, PickReason.FASTEST)
+        if (bestOwn != null && (
+                bestOther == null ||
+                    bestOwn.value!! <= OWN_RELAY_MAX_MS ||
+                    bestOwn.value!! - bestOther.value!! <= OWN_RELAY_MAX_EXTRA_MS
+                )
+        ) {
+            return RelayPick(bestOwn.key, bestOwn.value, PickReason.PREFERRED)
         }
+        return RelayPick(bestOther!!.key, bestOther.value, PickReason.FASTEST)
     }
 
     /** Fastest entry of [entries], with the timezone region of [tz] breaking near ties. Null when empty. */
@@ -282,9 +290,9 @@ object RelayMap {
     }
 
     /**
-     * Three `GET /ping` in a row on the same [HttpClient] (HTTP keep-alive): the first warms the
+     * Four `GET /ping` in a row on the same [HttpClient] (HTTP keep-alive): the first warms the
      * connection and only counts when it is the only success; the latency is the lowest of the
-     * second and third replies. Null when none succeeded.
+     * second, third and fourth replies. Null when none succeeded.
      */
     private fun probeRelay(http: HttpClient, relayUrl: String): CompletableFuture<Long?> {
         val request = HttpRequest.newBuilder(URI.create(pingUrl(relayUrl)))
