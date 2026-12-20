@@ -325,8 +325,9 @@ class P2pHost(
     }
 
     /**
-     * One-time re-check after start: when the first pick was FASTEST (an n0 relay beat ours), no
-     * guest uses the relay path and a fresh probe picks our own relay, move to it.
+     * One-time re-check after start: when the first pick was FASTEST (an n0 relay beat ours) or
+     * NO_REPLY (no relay answered, so the first one was used), no guest uses the relay path and a
+     * fresh probe picks our own relay, move to it.
      */
     private fun runRelayRecheck(pubRaw: ByteArray, keyPair: KeyPair, candidates: List<Candidate>) {
         try {
@@ -767,9 +768,11 @@ class P2pHost(
 
 /**
  * Whether the one-time post-start re-check can help: the first pick was FASTEST (an n0 relay beat
- * ours), at least one configured relay is our own, and no guest is using the relay path right now.
+ * ours) or NO_REPLY (no relay answered, so the first relay of the map was used, often an n0 one),
+ * at least one configured relay is our own, and no guest is using the relay path right now.
  */
 internal fun shouldRecheck(lastPick: dev.hopline.p2p.relay.RelayMap.RelayPick?, relays: List<String>, hasRelaySessions: Boolean): Boolean =
     !hasRelaySessions &&
-        lastPick?.reason == dev.hopline.p2p.relay.RelayMap.PickReason.FASTEST &&
+        (lastPick?.reason == dev.hopline.p2p.relay.RelayMap.PickReason.FASTEST ||
+            lastPick?.reason == dev.hopline.p2p.relay.RelayMap.PickReason.NO_REPLY) &&
         relays.any { dev.hopline.p2p.relay.RelayMap.isOwnRelay(it) }

@@ -16,22 +16,33 @@ class P2pHostRecheckTest {
     }
 
     @Test
-    fun `does not re-check when our relay was already PREFERRED or none answered`() {
+    fun `re-checks when no relay replied at start and an own relay is available`() {
+        val pick = RelayMap.RelayPick(n0, null, RelayMap.PickReason.NO_REPLY)
+        assertTrue(shouldRecheck(pick, listOf(n0, own), hasRelaySessions = false))
+        assertTrue(shouldRecheck(pick, listOf(own, n0), hasRelaySessions = false))
+    }
+
+    @Test
+    fun `does not re-check when our relay was already PREFERRED or there was no pick`() {
         assertFalse(shouldRecheck(RelayMap.RelayPick(own, 118L, RelayMap.PickReason.PREFERRED), listOf(n0, own), false))
-        assertFalse(shouldRecheck(RelayMap.RelayPick(n0, null, RelayMap.PickReason.NO_REPLY), listOf(n0, own), false))
         assertFalse(shouldRecheck(null, listOf(n0, own), false))
     }
 
     @Test
     fun `does not re-check when no configured relay is our own`() {
-        val pick = RelayMap.RelayPick(n0, 108L, RelayMap.PickReason.FASTEST)
-        assertFalse(shouldRecheck(pick, listOf(n0), false))
-        assertFalse(shouldRecheck(pick, emptyList(), false))
+        val fastest = RelayMap.RelayPick(n0, 108L, RelayMap.PickReason.FASTEST)
+        val noReply = RelayMap.RelayPick(n0, null, RelayMap.PickReason.NO_REPLY)
+        assertFalse(shouldRecheck(fastest, listOf(n0), false))
+        assertFalse(shouldRecheck(fastest, emptyList(), false))
+        assertFalse(shouldRecheck(noReply, listOf(n0), false))
+        assertFalse(shouldRecheck(noReply, emptyList(), false))
     }
 
     @Test
     fun `does not re-check while a guest uses the relay path`() {
-        val pick = RelayMap.RelayPick(n0, 108L, RelayMap.PickReason.FASTEST)
-        assertFalse(shouldRecheck(pick, listOf(n0, own), hasRelaySessions = true))
+        val fastest = RelayMap.RelayPick(n0, 108L, RelayMap.PickReason.FASTEST)
+        val noReply = RelayMap.RelayPick(n0, null, RelayMap.PickReason.NO_REPLY)
+        assertFalse(shouldRecheck(fastest, listOf(n0, own), hasRelaySessions = true))
+        assertFalse(shouldRecheck(noReply, listOf(n0, own), hasRelaySessions = true))
     }
 }
