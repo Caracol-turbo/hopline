@@ -6,13 +6,17 @@
 
 > Play your singleplayer world with friends in one click. No accounts, no port forwarding, no cloud.
 
+[Discord]({DISCORD}) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Report a bug](https://github.com/Gnevoo/hopline/issues)
+
+> **Public beta:** please report anything odd in the issues or on Discord.
+
 ## How it works (players)
 
 1. The host opens their singleplayer world and presses **Esc → "Invite friends"** (or types `/hopline invite`). The mod copies an invite code that starts with `hop1:`.
 2. The friend opens **Multiplayer → Direct Connection** (or **Add Server**), pastes the code and joins.
 3. The world is only reachable while the host is playing.
 
-The invite code is masked (shown as stars) in text boxes; a **Show/Hide** button reveals it.
+The invite code is masked (shown as stars) in text boxes.
 
 ## Connection methods
 
@@ -29,11 +33,12 @@ Join requests travel through the relay and ntfy.sh; no account and no server of 
 
 ## Relays
 
-Built in are n0's four public relays (Europe, US East, US West, Asia-Pacific) and PermaLAN's own US relay on Heroku (always on). The Heroku relay needs an access token that is built into Hopline; anyone can read it in the source (it only stops casual abuse). `hopline.relays` and `hopline.relay.token` still let you use your own relay; your token is sent only to the relays you list.
+Built in are n0's four public relays (Europe, US East, US West, Asia-Pacific) and PermaLAN's own relays on Heroku in Europe and the US (always on); the fastest one answering is used. The Heroku relays need an access token that is built into Hopline; anyone can read it in the source (it only stops casual abuse). `hopline.relays` and `hopline.relay.token` still let you use your own relay; your token is sent only to the relays you list.
 
 ## Features
 
-- **Simple Voice Chat** works over the P2P link.
+- **Simple Voice Chat** works over the P2P link (experimental; full Simple Voice Chat and Plasmo Voice support on every route is planned for 1.1).
+- **Server list status**: saved invites show whether the host is online, with the real ping.
 - **Live `/ping`**: the `/ping`, `/ping <player>` and `/ping all` commands measure real round-trip time.
 - **Mod conflict warnings**: warns about mods that conflict with LAN hosting (for example, other LAN or tunnel mods).
 - **Non-premium friends can join**: each player name keeps its own identity (and inventory), even when the world switches between online and offline mode.
@@ -99,6 +104,10 @@ Live relay tests run with the environment variable `HOPLINE_LIVE_RELAY=1` (optio
 - **P2PClient ideas** — Tyuanfang
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
+
+## Support
+
+Hopline is free and open source. If it saves you a server bill, you can support it on [Ko-fi](https://ko-fi.com/lxgnzlz05). Help, news and beta builds on [Discord]({DISCORD}).
 
 ## License
 

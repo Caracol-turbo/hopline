@@ -6,13 +6,17 @@
 
 > Juega con tus amigos en tu mundo de un jugador con un solo clic. Sin cuentas, sin reenvío de puertos, sin nube.
 
+[Discord]({DISCORD}) · [Ko-fi](https://ko-fi.com/lxgnzlz05) · [Avisar de un fallo](https://github.com/Gnevoo/hopline/issues)
+
+> **Beta pública:** avisa de cualquier cosa rara en las issues o en Discord.
+
 ## Cómo funciona (jugadores)
 
 1. El anfitrión abre su mundo de un jugador y pulsa **Esc → «Invitar amigos»** (o escribe `/hopline invite`). El mod copia un código de invitación que empieza por `hop1:`.
 2. El amigo abre **Multijugador → Conexión directa** (o **Añadir servidor**), pega el código y se une.
 3. El mundo solo es accesible mientras el anfitrión está jugando.
 
-El código de invitación aparece oculto (como asteriscos) en las cajas de texto; un botón **Mostrar/Ocultar** lo revela.
+El código de invitación aparece oculto (como asteriscos) en las cajas de texto.
 
 ## Métodos de conexión
 
@@ -29,11 +33,12 @@ Las solicitudes de unión viajan por el relay y por ntfy.sh; no hace falta ningu
 
 ## Relays
 
-Integrados están los cuatro relays públicos de n0 (Europa, EE. UU. Este, EE. UU. Oeste, Asia-Pacífico) y el relay propio de PermaLAN en Heroku, en EE. UU. (siempre activo). El relay de Heroku necesita un token de acceso que viene dentro de Hopline; cualquiera puede leerlo en el código (solo evita el abuso casual). `hopline.relays` y `hopline.relay.token` siguen sirviendo para usar tu propio relay; tu token solo se envía a los relays que indiques.
+Integrados están los cuatro relays públicos de n0 (Europa, EE. UU. Este, EE. UU. Oeste, Asia-Pacífico) y los relays propios de PermaLAN en Heroku, en Europa y EE. UU. (siempre activos); se usa el que responde más rápido. Los relays de Heroku necesitan un token de acceso que viene dentro de Hopline; cualquiera puede leerlo en el código (solo evita el abuso casual). `hopline.relays` y `hopline.relay.token` siguen sirviendo para usar tu propio relay; tu token solo se envía a los relays que indiques.
 
 ## Características
 
-- **Simple Voice Chat** funciona sobre el enlace P2P.
+- **Simple Voice Chat** funciona sobre el enlace P2P (experimental; el soporte completo de Simple Voice Chat y Plasmo Voice en todas las rutas llegará en la 1.1).
+- **Estado en la lista de servidores**: las invitaciones guardadas muestran si el anfitrión está en línea, con el ping real.
 - **`/ping` en directo**: los comandos `/ping`, `/ping <jugador>` y `/ping all` miden el tiempo de ida y vuelta real.
 - **Avisos de conflictos entre mods**: avisa de mods que entran en conflicto con alojar en LAN (por ejemplo, otros mods de LAN o de túneles).
 - **Amigos no premium**: pueden entrar y cada nombre conserva su identidad (y su inventario), aunque el mundo pase de modo online a offline y al revés.
@@ -99,6 +104,10 @@ Las pruebas en vivo de los relays se ejecutan con la variable de entorno `HOPLIN
 - **Ideas de P2PClient** — Tyuanfang
 
 Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) para ver las licencias completas.
+
+## Apoyo
+
+Hopline es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes apoyarlo en [Ko-fi](https://ko-fi.com/lxgnzlz05). Ayuda, novedades y versiones beta en [Discord]({DISCORD}).
 
 ## Licencia
 
