@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit
  */
 object RelayMap {
     const val HEROKU_TOKEN = "hrl_5QxRMgm__lQjBtem1qO1ZNksFlki5SKi"
+    /** Public access token of PermaLAN's EU relay (Heroku Europe), same policy as [HEROKU_TOKEN]. */
+    const val HEROKU_EU_TOKEN = "hrl_2HDNLTBcwO6fQXMRXKnYN0rHjg-ZnmwW"
 
     /** Why [chooseDetailed] picked a relay: preferred own relay, fastest of all, or no reply at all. */
     enum class PickReason { PREFERRED, FASTEST, NO_REPLY }
@@ -75,6 +77,7 @@ object RelayMap {
         RelayEntry("https://use1-1.relay.n0.iroh.link", "us"),
         RelayEntry("https://usw1-1.relay.n0.iroh.link", "us"),
         RelayEntry("https://aps1-1.relay.n0.iroh.link", "ap"),
+        RelayEntry("https://permalan-relay-eu-e2d78ce41923.herokuapp.com", "eu", HEROKU_EU_TOKEN),
         RelayEntry("https://permalan-relay-us-dc67cf0360c9.herokuapp.com", "us", HEROKU_TOKEN),
     )
 

@@ -1,5 +1,6 @@
 package dev.hopline.p2p.relay
 
+import kotlin.test.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -103,6 +104,31 @@ class RelayMapTest {
         withProperties(relays = "http://127.0.0.1:18080", token = "t") {
             assertEquals(RelayMap.HEROKU_TOKEN, RelayMap.tokenFor(heroku))
         }
+    }
+
+    private val herokuEu = "https://permalan-relay-eu-e2d78ce41923.herokuapp.com"
+
+    @Test
+    fun `the EU relay is an own relay with its own token`() {
+        withProperties(relays = null, token = null) {
+            assertTrue(RelayMap.isOwnRelay(herokuEu))
+            assertTrue(herokuEu in RelayMap.relays())
+            assertTrue(heroku in RelayMap.relays())
+            assertEquals(RelayMap.HEROKU_EU_TOKEN, RelayMap.tokenFor(herokuEu))
+            assertEquals(RelayMap.HEROKU_EU_TOKEN, RelayMap.tokenFor("wss://permalan-relay-eu-e2d78ce41923.herokuapp.com/relay"))
+            assertNotEquals(RelayMap.HEROKU_TOKEN, RelayMap.HEROKU_EU_TOKEN)
+        }
+    }
+
+    @Test
+    fun `the fastest own relay wins between EU and US`() {
+        val euUser = linkedMapOf(heroku to 140L, herokuEu to 40L, "https://euc1-1.relay.n0.iroh.link" to 30L)
+        assertEquals(herokuEu, RelayMap.choose(euUser, "Europe/Madrid"))
+        val usUser = linkedMapOf(heroku to 35L, herokuEu to 130L, "https://use1-1.relay.n0.iroh.link" to 30L)
+        assertEquals(heroku, RelayMap.choose(usUser, "America/New_York"))
+        // Only the EU relay answered: it is still preferred over n0's.
+        val onlyEu = linkedMapOf(heroku to null, herokuEu to 60L, "https://euc1-1.relay.n0.iroh.link" to 25L)
+        assertEquals(herokuEu, RelayMap.choose(onlyEu, "Europe/Madrid"))
     }
 
     @Test
