@@ -213,7 +213,7 @@ class P2pClient(
             authToken = dev.hopline.p2p.relay.RelayMap.tokenFor(relayUrl),
             onDenied = { reason ->
                 // The guest uses the host's relay; without it the session falls back to other paths.
-                Hopline.LOG.info("P2P relay {}: access denied ({}); not retrying, using other paths", relayUrl, reason)
+                Hopline.LOG.info("P2P relay {}: access denied ({}); not retrying, using other paths", dev.hopline.p2p.relay.RelayMap.regionOf(relayUrl), reason)
             },
         )
         eng.relayOnly = relayOnly

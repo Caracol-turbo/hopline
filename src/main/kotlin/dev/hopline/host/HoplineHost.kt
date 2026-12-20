@@ -31,6 +31,10 @@ internal object HoplineHost {
         @Volatile
         internal var p2pTransport: Transport? = null
 
+        /** Set once an invite carrying the P2P offer was produced: from then on the relay must not move. */
+        @Volatile
+        internal var offerHandedOut: Boolean = false
+
         @Volatile
         var p2pFinished: Boolean = false
             internal set
@@ -49,6 +53,7 @@ internal object HoplineHost {
         fun inviteCode(): String? {
             val t = transports()
             if (t.isEmpty()) return null
+            if (p2pTransport != null) offerHandedOut = true
             return HopInviteCodec.encode(HopInvite(worldName, roomId, t))
         }
     }
@@ -79,6 +84,7 @@ internal object HoplineHost {
         Thread({
             val host = P2pHost(store = null, roomId = room, lanPort = port, keyFile = keyDir.resolve("p2p-key"), useUpnp = true)
             host.onRelayChanged = { s.p2pTransport = it }
+            host.canSwitchRelay = { !s.offerHandedOut }
             val offer = try {
                 host.start()
             } catch (e: Exception) {

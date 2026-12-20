@@ -39,6 +39,12 @@ class P2pHost(
     @Volatile
     var onRelayChanged: ((Transport) -> Unit)? = null
 
+    /**
+     * Whether the one-time re-check may move the home relay: an offer already handed out (an invite
+     * someone copied) still names the old relay, which the switch closes. Null: never move.
+     */
+    var canSwitchRelay: (() -> Boolean)? = null
+
     @Volatile
     private var offerPubRaw: ByteArray? = null
     @Volatile
@@ -332,6 +338,8 @@ class P2pHost(
         val eng = engine ?: return
         val relayMap = dev.hopline.p2p.relay.RelayMap
         if (!shouldRecheck(relayMap.lastPick, relayMap.relays(), eng.hasRelaySessions())) return
+        // Only a host that republishes its offer, and whose current offer nobody holds yet, may move.
+        if (onRelayChanged == null || canSwitchRelay?.invoke() != true) return
         val next = try {
             relayMap.pickHome()
         } catch (e: Exception) {
