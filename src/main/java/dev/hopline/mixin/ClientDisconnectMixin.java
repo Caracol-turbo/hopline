@@ -27,6 +27,7 @@ public abstract class ClientDisconnectMixin {
             String reasonKey = details.reason().getContents() instanceof TranslatableContents contents
                     ? contents.getKey() : null;
             HoplineClient.setLastDisconnectReasonKey(reasonKey);
+            dev.hopline.Hopline.LOG.info("Disconnected from the server, reason: {}", reasonKey);
             if ("hopline.auth.failed".equals(reasonKey)) {
                 AuthClient.INSTANCE.onDisconnectReason("hopline.auth.failed", AuthClient.worldKey());
             }
@@ -43,6 +44,7 @@ public abstract class ClientDisconnectMixin {
             String reasonKey = reason.getContents() instanceof TranslatableContents contents
                     ? contents.getKey() : null;
             HoplineClient.setLastDisconnectReasonKey(reasonKey);
+            dev.hopline.Hopline.LOG.info("Disconnected from the server, reason: {}", reasonKey);
             if ("hopline.auth.failed".equals(reasonKey)) {
                 AuthClient.INSTANCE.onDisconnectReason("hopline.auth.failed", AuthClient.worldKey());
             }
