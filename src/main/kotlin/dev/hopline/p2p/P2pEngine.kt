@@ -882,7 +882,9 @@ internal class P2pEngine {
                 closeStream(stream, nowMs)
             } else if (stream.localEofSent && stream.remoteEofReceived) {
                 closeStream(stream, nowMs)
-            } else if (stream.socketClosed && !stream.localEofSent && stream.inboundFromTcp.isEmpty()) {
+            } else if (stream.socketClosed && !stream.localEofSent && stream.inboundFromTcp.isEmpty() &&
+                stream.readerThread?.isAlive != true
+            ) {
                 stream.kcp.send(EMPTY_BYTES)
                 stream.localEofSent = true
                 stream.kcp.flush()
@@ -925,6 +927,7 @@ internal class P2pEngine {
                             Thread.sleep(2)
                         }
                         stream.inboundBytes.addAndGet(n.toLong())
+                        stream.totalFromTcp.addAndGet(n.toLong())
                         stream.inboundFromTcp.put(buf.copyOf(n))
                         wakeup()
                     }
@@ -982,16 +985,38 @@ internal class P2pEngine {
                         break
                     }
                     out.write(chunk)
+                    stream.totalToTcp.addAndGet(chunk.size.toLong())
                     if (stream.outboundToTcp.isEmpty()) {
                         out.flush()
                     }
                 }
             } catch (_: IOException) {
-                stream.socketClosed = true
-                closeQuietly(socket)
-                if (stream.inboundEofPushed.compareAndSet(false, true)) {
-                    stream.inboundFromTcp.offer(EMPTY_BYTES)
-                    wakeup()
+                if (stream.readerThread == null) {
+                    // Never connected: no reader will ever report the end of this socket.
+                    stream.socketClosed = true
+                    closeQuietly(socket)
+                    if (stream.inboundEofPushed.compareAndSet(false, true)) {
+                        stream.inboundFromTcp.offer(EMPTY_BYTES)
+                        wakeup()
+                    }
+                } else {
+                    // The local side stopped taking data, typically the server closing the connection
+                    // while the peer still sends. Its last bytes (such as "Server closed") may still sit
+                    // unread in the socket: closing it here, or pushing an end marker ahead of them,
+                    // would lose them. The reader keeps reading to the end and reports EOF in order;
+                    // further output is dropped.
+                    stream.writeFailed = true
+                    try {
+                        if (!socket.isClosed && !socket.isOutputShutdown) socket.shutdownOutput()
+                    } catch (_: IOException) {
+                    }
+                    try {
+                        while (!stream.socketClosed) {
+                            if (stream.outboundToTcp.take().isEmpty()) break
+                        }
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
                 }
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
@@ -1023,6 +1048,7 @@ internal class P2pEngine {
     }
 
     private fun forceCloseSocket(stream: StreamState) {
+        logStreamEnd(stream)
         stream.socketClosed = true
         stream.signalOutboundEof()
         stream.readerThread?.interrupt()
@@ -1049,6 +1075,19 @@ internal class P2pEngine {
      * passes), because closing it with unread input would reset the connection and the local
      * client could lose those last bytes.
      */
+    /**
+     * One line per bridge stream when it is torn down: how many bytes went each way and how it ended,
+     * so a test log shows where the last bytes of a connection went (B22).
+     */
+    private fun logStreamEnd(stream: StreamState) {
+        if (!stream.closeLogged.compareAndSet(false, true)) return
+        Hopline.LOG.info(
+            "P2P stream {} ended: fromTcp={} toTcp={} pendingToTcp={} waitSnd={} localEof={} remoteEof={} writeFailed={} lingering={}",
+            stream.conv, stream.totalFromTcp.get(), stream.totalToTcp.get(), stream.outboundToTcp.size,
+            stream.kcp.waitSnd(), stream.localEofSent, stream.remoteEofReceived, stream.writeFailed, stream.lingering,
+        )
+    }
+
     private fun closeSessionAfterPeerClose(session: SessionState, nowMs: Long) {
         session.notifyConnected(false)
         for (stream in session.streams.values) {
@@ -1421,6 +1460,15 @@ internal class P2pEngine {
 
         @Volatile
         var closedAtMs: Long = 0L
+
+        /** Bytes read from / written to the bridge socket over the stream's life, for the close log line. */
+        val totalFromTcp = java.util.concurrent.atomic.AtomicLong(0)
+        val totalToTcp = java.util.concurrent.atomic.AtomicLong(0)
+        val closeLogged = AtomicBoolean(false)
+
+        /** Writing to the bridge socket failed; the reader still drains it and reports EOF (see startTcpWriter). */
+        @Volatile
+        var writeFailed: Boolean = false
 
         /** The peer closed the session; the stream only writes out what already arrived (see closeSessionAfterPeerClose). */
         @Volatile

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -523,6 +524,104 @@ class P2pLoopbackTest {
                 client.close()
                 host.stop()
             }
+        }
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    fun `server closing while the guest still sends keeps its last bytes`(@TempDir tempDir: Path) {
+        val backend = FolderSignalStore(tempDir.resolve("cloud"))
+        val keyFile = tempDir.resolve("p2p-key")
+        val roomId = "world-server-close"
+        val payload = ByteArray(64 * 1024).also { Random(2027L).nextBytes(it) }
+
+        val serverSocket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val serverThread = Thread({
+            try {
+                serverSocket.use { server ->
+                    server.accept().use { conn ->
+                        conn.getOutputStream().apply {
+                            write(payload)
+                            flush()
+                        }
+                        Thread.sleep(200L)
+                        // Close without shutdownOutput: the server never drains the guest's bytes.
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }, "Test-Server-Writer").apply { isDaemon = true; start() }
+
+        val host = P2pHost(
+            store = backend,
+            roomId = roomId,
+            lanPort = serverSocket.localPort,
+            keyFile = keyFile,
+            stunServers = emptyList(),
+            includeLoopback = true,
+            candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+        )
+        val offer = host.start()
+        assertNotNull(offer, "Host should publish a p2p offer")
+        offer!!
+        val client = P2pClient(
+            store = backend,
+            roomId = roomId,
+            offer = offer,
+            stunServers = emptyList(),
+            peerName = "Alex",
+            includeLoopback = true,
+            candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+        )
+        try {
+            val localPort = client.connect(timeoutMs = 12_000L)
+            assertNotNull(localPort, "Client should connect over loopback")
+            localPort!!
+            Socket("127.0.0.1", localPort).use { socket ->
+                socket.soTimeout = 20_000
+                val stopSender = AtomicBoolean(false)
+                val sender = Thread({
+                    try {
+                        val output = socket.getOutputStream()
+                        val chunk = ByteArray(1024) { 0x5A }
+                        while (!stopSender.get()) {
+                            output.write(chunk)
+                            output.flush()
+                            Thread.sleep(5L)
+                        }
+                    } catch (_: IOException) {
+                    } catch (_: InterruptedException) {
+                    }
+                }, "Test-Sender").apply { isDaemon = true; start() }
+
+                val actual = ByteArray(payload.size)
+                val read = AtomicInteger(0)
+                val readError = AtomicReference<Throwable?>(null)
+                val reader = Thread({
+                    try {
+                        val input = socket.getInputStream()
+                        while (read.get() < payload.size) {
+                            val n = input.read(actual, read.get(), payload.size - read.get())
+                            if (n < 0) break
+                            read.addAndGet(n)
+                        }
+                    } catch (t: Throwable) {
+                        if (read.get() < payload.size) readError.set(t)
+                    }
+                }, "Test-ServerClose-Reader").apply { isDaemon = true; start() }
+
+                reader.join(15_000L)
+                stopSender.set(true)
+                sender.interrupt()
+
+                assertFalse(reader.isAlive, "The guest stream should end once the server has closed")
+                assertNull(readError.get(), "Guest read failed: ${readError.get()}")
+                assertEquals(payload.size, read.get(), "The guest must receive every byte the server wrote before closing")
+                assertArrayEquals(payload, actual)
+            }
+        } finally {
+            client.close()
+            host.stop()
         }
     }
 
