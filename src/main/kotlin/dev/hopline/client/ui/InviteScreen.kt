@@ -89,7 +89,9 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
         Component.translatable(if (InviteFields.revealInvites) "hopline.serverlist.hide" else "hopline.serverlist.show")
 
     private fun copy() {
-        val code = HoplineHost.current()?.inviteCode() ?: return
+        val session = HoplineHost.current() ?: return
+        val code = session.inviteCode() ?: return
+        session.markInviteShared()
         Minecraft.getInstance().keyboardHandler.clipboard = code
         copiedCode = code
     }
@@ -126,6 +128,7 @@ internal class InviteScreen(private val parent: Screen?) : HoplineScreen(Compone
         guiGraphics.drawCenteredString(font, Component.literal(s.worldName), cx, y, MUTED)
         y += 16
         val code = s.inviteCode()
+        if (code != null && InviteFields.revealInvites) s.markInviteShared()
         val shown = when {
             code == null -> Component.translatable("hopline.invite.preparing")
             else -> Component.literal(InviteFields.maskedInvite(code.take(MAX_SHOWN), 0, code) + if (code.length > MAX_SHOWN) "…" else "")

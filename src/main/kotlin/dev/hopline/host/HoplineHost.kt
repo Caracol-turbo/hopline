@@ -49,12 +49,19 @@ internal object HoplineHost {
 
         fun transports(): List<Transport> = hostTransports.current() + listOfNotNull(p2pTransport)
 
-        /** The current `hop1:` code, or null while no transport is known yet. */
+        /** The current `hop1:` code, or null while no transport is known yet. Reading it does not count as sharing it. */
         fun inviteCode(): String? {
             val t = transports()
             if (t.isEmpty()) return null
-            if (p2pTransport != null) offerHandedOut = true
             return HopInviteCodec.encode(HopInvite(worldName, roomId, t))
+        }
+
+        /**
+         * Call when the code leaves Hopline's hands (copied, or shown unmasked): from then on the P2P offer in it
+         * must keep working, so the relay is no longer switched. Merely opening the invite screen does not count.
+         */
+        fun markInviteShared() {
+            if (p2pTransport != null) offerHandedOut = true
         }
     }
 
