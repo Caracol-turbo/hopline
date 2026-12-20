@@ -35,10 +35,17 @@ public abstract class ClientDisconnectMixin {
     }
     //?} else {
     /*// Before 1.20.5 leaving the server shows the disconnect screen through setScreen.
+    // Leaving a world (Save & Quit, Disconnect) drops the skins of its players. Not on every
+    // setScreen: that ran when opening chat or the inventory and wiped every skin (B42 on 1.20.1).
+    @Inject(method = "clearLevel(Lnet/minecraft/client/gui/screens/Screen;)V", at = @At("HEAD"))
+    private void hopline$onClearLevel(Screen nextScreen, CallbackInfo ci) {
+        SkinCache.INSTANCE.clear();
+    }
+
     @Inject(method = "setScreen", at = @At("HEAD"))
     private void hopline$onDisconnectedScreen(Screen screen, CallbackInfo ci) {
-        SkinCache.INSTANCE.clear();
         if (screen instanceof DisconnectedScreen) {
+            SkinCache.INSTANCE.clear();
             HoplineClient.setLastJoinWasInvite(false);
             net.minecraft.network.chat.Component reason = ((HoplineDisconnectedScreenAccessor) screen).hopline$reason();
             String reasonKey = reason.getContents() instanceof TranslatableContents contents
