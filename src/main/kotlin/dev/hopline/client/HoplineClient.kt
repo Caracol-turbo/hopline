@@ -56,8 +56,30 @@ object HoplineClient {
         UpdateChecker.register("hopline", "Hopline", "Gnevoo/hopline", "hopline")
     }
 
+    private val nextTickActions = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+
+    /**
+     * Runs [action] on the client thread on a later tick, once no chat screen is open. Commands typed in chat must
+     * open screens through this: they run while the chat screen is still up, and closing it right after would
+     * replace whatever screen they opened (`Minecraft.execute` runs at once when already on the client thread).
+     */
+    @JvmStatic
+    fun openNextTick(action: Runnable) {
+        nextTickActions.add(action)
+    }
+
     @JvmStatic
     fun tick(mc: Minecraft) {
+        if (nextTickActions.isNotEmpty() && mc.currentScreen !is net.minecraft.client.gui.screens.ChatScreen) {
+            while (true) {
+                val action = nextTickActions.poll() ?: break
+                try {
+                    action.run()
+                } catch (e: Exception) {
+                    Hopline.LOG.warn("Deferred client action failed: {}", e.toString())
+                }
+            }
+        }
         if (!updateCheckStarted) {
             updateCheckStarted = true
             UpdateChecker.startOnce(mc.gameDirectory.toPath().resolve("hopline/update-check.json")) { id ->

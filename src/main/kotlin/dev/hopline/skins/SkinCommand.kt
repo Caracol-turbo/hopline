@@ -15,6 +15,11 @@ object SkinCommand {
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
             Commands.literal("skin")
+                // `/skin` alone: show how to use it instead of "unknown or incomplete command".
+                .executes { ctx ->
+                    ctx.source.sendSuccess({ Component.translatable("hopline.skin.usage") }, false)
+                    1
+                }
                 .then(
                     Commands.literal("url").then(
                         Commands.argument("url", StringArgumentType.string())

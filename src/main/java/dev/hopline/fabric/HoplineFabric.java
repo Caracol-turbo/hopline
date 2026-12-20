@@ -23,7 +23,7 @@ public class HoplineFabric implements ClientModInitializer {
                     .then(ClientCommandManager.literal("invite").executes(ctx -> {
                         // After the chat screen has closed, or it would close the invite screen.
                         Minecraft mc = Minecraft.getInstance();
-                        mc.execute(() -> HoplineClient.invite(mc));
+                        HoplineClient.openNextTick(() -> HoplineClient.invite(mc));
                         return 1;
                     }))
             )
