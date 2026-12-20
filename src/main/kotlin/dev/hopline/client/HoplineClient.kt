@@ -60,7 +60,7 @@ object HoplineClient {
      * players, including the guests that reach it through the P2P tunnel.
      */
     @Volatile
-    private var lastStoppedServer: Any? = null
+    private var lastStoppedServer: java.lang.ref.WeakReference<Any>? = null // weak: never keep a stopped world in memory (B52)
 
     /** Hopline's own status source: active while HoplineHost shares the current world. */
     private val hostStatusSource = object : HostStatusSource {
@@ -261,12 +261,12 @@ object HoplineClient {
      */
     @JvmStatic
     fun onIntegratedServerStopped(server: IntegratedServer) {
-        lastStoppedServer = server
+        lastStoppedServer = java.lang.ref.WeakReference(server)
     }
 
     /** True when [server] has finished stopping, or is not an integrated server that needs waiting for. */
     private fun serverStopped(server: Any): Boolean =
-        server !is IntegratedServer || lastStoppedServer === server
+        server !is IntegratedServer || lastStoppedServer?.get() === server
 
     private fun levelIdOf(server: IntegratedServer): String? =
         (server as? HoplineServerAccessor)?.`hopline$getStorageSource`()?.levelId
