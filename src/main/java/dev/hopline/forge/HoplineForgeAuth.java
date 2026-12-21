@@ -8,11 +8,12 @@ import dev.hopline.auth.AuthChallengePayload;
 import dev.hopline.auth.AuthClient;
 import dev.hopline.auth.AuthHost;
 import dev.hopline.compat.Compat;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -44,8 +45,8 @@ public final class HoplineForgeAuth {
 
     private static final long TIMEOUT_MILLIS = 60_000;
 
-    /** Guests that got a challenge and have not answered (or been kicked) yet. */
-    private static final Set<UUID> PENDING = ConcurrentHashMap.newKeySet();
+    /** Guests that got a challenge and have not answered (or been kicked) yet, with their timeout. */
+    private static final Map<UUID, ScheduledFuture<?>> PENDING = new ConcurrentHashMap<>();
 
     private static final ScheduledExecutorService TIMEOUTS =
         Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -92,7 +93,7 @@ public final class HoplineForgeAuth {
 
     /** True while the guest has not answered the password challenge yet; the freeze mixin (in dev.hopline.forge.mixin, a separate package by Mixin's rules) gates on this. */
     public static boolean isPending(ServerPlayer player) {
-        return PENDING.contains(player.getUUID());
+        return PENDING.containsKey(player.getUUID());
     }
 
     private static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -105,9 +106,10 @@ public final class HoplineForgeAuth {
         if (challenge == null) return;
         HoplineForgeNet.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), challenge);
         UUID uuid = player.getUUID();
-        PENDING.add(uuid);
-        TIMEOUTS.schedule(() -> {
-            if (!PENDING.remove(uuid)) return;
+        // Each join gets its own timeout: a task left from an earlier join must not kick this one.
+        ScheduledFuture<?>[] self = new ScheduledFuture<?>[1];
+        self[0] = TIMEOUTS.schedule(() -> {
+            if (!PENDING.remove(uuid, self[0])) return;
             server.execute(() -> {
                 ServerPlayer pending = server.getPlayerList().getPlayer(uuid);
                 if (pending != null) {
@@ -116,10 +118,18 @@ public final class HoplineForgeAuth {
                 }
             });
         }, TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        clear(uuid);
+        PENDING.put(uuid, self[0]);
     }
 
     private static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        PENDING.remove(event.getEntity().getUUID());
+        clear(event.getEntity().getUUID());
+    }
+
+    /** Ends the pending check for this guest and cancels its timeout. */
+    private static void clear(UUID uuid) {
+        ScheduledFuture<?> timeout = PENDING.remove(uuid);
+        if (timeout != null) timeout.cancel(false);
     }
 
     /** S2C: the guest's client answers with the password screen (AuthClient). */
@@ -135,7 +145,7 @@ public final class HoplineForgeAuth {
         context.setPacketHandled(true);
         context.enqueueWork(() -> {
             if (sender == null) return;
-            PENDING.remove(sender.getUUID());
+            clear(sender.getUUID());
             MinecraftServer server = sender.getServer();
             if (server == null) return;
             Component reason = AuthHost.INSTANCE.onAnswer(server, sender.getGameProfile(), answer);
