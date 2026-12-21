@@ -515,7 +515,12 @@ fun resourceId(namespace: String, path: String): ResourceLocation =
  * before, the packet carries the id and the bytes [write] produces.
  */
 fun sendCustomPayload(player: net.minecraft.server.level.ServerPlayer, id: ResourceLocation, payload: Any, write: (net.minecraft.network.FriendlyByteBuf) -> Unit) {
-    //? if >=1.20.5 {
+    //? if forge {
+    /*// Forge 1.20.1 does not route raw custom payload packets to mods: loader entrypoints
+    // register channel senders per payload id (PayloadRoutes). No sender for the id = nothing
+    // to route (e.g. a dedicated server): skip silently, that is not an error.
+    dev.hopline.compat.PayloadRoutes.send(player, id, payload, write)
+    *///?} else if >=1.20.5 {
     player.connection.send(
         net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket(payload as net.minecraft.network.protocol.common.custom.CustomPacketPayload),
     )

@@ -19,6 +19,7 @@ val requiredJava: JavaVersion = when {
 // The other loader's entrypoints don't compile here.
 sourceSets.main {
     java.exclude("dev/hopline/neoforge/**")
+    java.exclude("dev/hopline/forge/**")
 }
 
 dependencies {
@@ -104,7 +105,7 @@ tasks {
         )
         inputs.properties(props)
         filesMatching(listOf("fabric.mod.json", "*.mixins.json", "pack.mcmeta")) { expand(props) }
-        exclude("META-INF/neoforge.mods.toml", "hopline.neoforge.mixins.json")
+        exclude("META-INF/neoforge.mods.toml", "hopline.neoforge.mixins.json", "META-INF/mods.toml", "hopline.forge.mixins.json")
     }
 
     withType<Jar> {

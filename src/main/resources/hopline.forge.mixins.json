@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "refmap": "hopline.refmap.json",
+  "package": "dev.hopline.forge.mixin",
+  "compatibilityLevel": "${mixin_java}",
+  "mixins": [],
+  "client": [
+    "AuthFreezeMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

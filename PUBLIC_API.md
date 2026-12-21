@@ -112,6 +112,7 @@ change within the 1.x line.
 - `dev.hopline.compat.onlinePlayerSuggestions` — suggestion provider over the online players' names.
 - `dev.hopline.compat.resourceId` — builds a `ResourceLocation` from namespace and path.
 - `dev.hopline.compat.sendCustomPayload` — sends a custom payload to a player.
+- `dev.hopline.compat.PayloadRoutes` — S2C payload senders per payload id, installed by loader entrypoints on platforms that do not route raw custom payload packets to mods (Forge 1.20.1 sends them over a SimpleChannel); `register(id, sender)` and `send(...)`, which returns false when no sender is installed (nothing to route — not an error).
 - `dev.hopline.compat.ToastId` — type alias for the vanilla system toast id type.
 - `dev.hopline.compat.TOAST_PERIODIC` — toast id for periodic system notifications.
 - `dev.hopline.compat.TOAST_UNSECURE` — toast id for insecure-chat system notifications.
