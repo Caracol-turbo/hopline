@@ -457,16 +457,23 @@ class P2pClient(
             ?: session.host.offer.voice?.let { listOf(VoiceSpec(VoiceMod.SVC.id, it, VoiceMod.SVC.channel)) }.orEmpty()
         val started = ArrayList<GuestVoiceBridge>()
         val active = ArrayList<VoiceEndpointInternal>()
+        val failed = ArrayList<VoiceEndpointInternal>()
         for (spec in specs) {
             val mod = VoiceMod.byId(spec.mod) ?: continue
             if (!VoiceMods.installed(mod)) continue
-            val bridge = GuestVoiceBridge.start(eng, sessionId, spec.port, spec.ch) ?: continue
+            val bridge = GuestVoiceBridge.start(eng, sessionId, spec.port, spec.ch)
+            if (bridge == null) {
+                failed.add(VoiceEndpointInternal(mod, spec.port))
+                continue
+            }
             started.add(bridge)
             active.add(VoiceEndpointInternal(mod, spec.port))
         }
         voiceBridges = started
         VoiceStatus.guestBridges = active
+        VoiceStatus.guestFailed = failed
         VoiceStatus.connectedAsGuest = true
+        VoiceStatus.guestNoticePending = true
         val connectedPunch = eng.punchStats(sessionId) ?: P2pPunchStats(0, 0, emptyMap())
         P2pDiagnostics.lastPunch = connectedPunch.describe()
         P2pDiagnostics.lastPunchAtMillis = System.currentTimeMillis()
@@ -528,7 +535,9 @@ class P2pClient(
         relayClient = null
         voiceBridges.forEach { it.close() }
         VoiceStatus.guestBridges = emptyList()
+        VoiceStatus.guestFailed = emptyList()
         VoiceStatus.connectedAsGuest = false
+        VoiceStatus.guestNoticePending = false
         voiceBridges = emptyList()
         engine?.close()
         engine = null

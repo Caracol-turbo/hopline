@@ -127,6 +127,15 @@ object HoplineClient {
                 }
             }
         }
+        if (mc.player != null) {
+            dev.hopline.p2p.VoiceStatus.takeGuestNotice()?.let { t ->
+                val value = net.minecraft.network.chat.Component.translatable(t.key, *t.args.toTypedArray())
+                mc.chatMessage(
+                    net.minecraft.network.chat.Component.translatable("hopline.voice.guest_notice", value)
+                        .withStyle(net.minecraft.ChatFormatting.GRAY),
+                )
+            }
+        }
         if (!updateCheckStarted) {
             updateCheckStarted = true
             UpdateChecker.startOnce(mc.gameDirectory.toPath().resolve("hopline/update-check.json")) { id ->

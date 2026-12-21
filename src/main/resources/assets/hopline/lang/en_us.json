@@ -109,6 +109,7 @@
   "hopline.status.label.router": "Router",
   "hopline.status.label.voice": "Voice",
   "hopline.status.voice.none": "no voice mod installed",
+  "hopline.voice.guest_notice": "[Hopline] Voice: %s",
   "hopline.status.voice.list": "%s",
   "hopline.status.label.last_request": "Last request",
   "hopline.status.label.last_punch": "Last hole punch",

@@ -28,6 +28,9 @@ object HoplineVoice {
         val m = VoiceMod.byId(mod) ?: return
         val without = VoiceStatus.guestBridges.filter { it.mod != m }
         VoiceStatus.guestBridges = if (active) without + VoiceEndpointInternal(m, port) else without
-        if (active) VoiceStatus.connectedAsGuest = true
+        if (active) {
+            VoiceStatus.connectedAsGuest = true
+            VoiceStatus.guestNoticePending = true
+        }
     }
 }

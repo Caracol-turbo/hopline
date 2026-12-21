@@ -20,6 +20,8 @@ class VoiceModsTest {
         VoiceStatus.hosting = emptyList()
         VoiceStatus.guestBridges = emptyList()
         VoiceStatus.connectedAsGuest = false
+        VoiceStatus.guestFailed = emptyList()
+        VoiceStatus.guestNoticePending = false
     }
 
     @Test
@@ -107,5 +109,24 @@ class VoiceModsTest {
             VoiceStatus.line { true }!!.args,
         )
         assertNotNull(VoiceStatus.line { true })
+    }
+
+    @Test
+    fun `guest notice is printed once and says when the local port is busy`() {
+        VoiceStatus.connectedAsGuest = true
+        VoiceStatus.guestFailed = listOf(VoiceEndpointInternal(VoiceMod.PLASMO, 25565))
+        VoiceStatus.guestNoticePending = true
+        val notice = VoiceStatus.takeGuestNotice { it == VoiceMod.PLASMO }
+        assertNotNull(notice)
+        assertEquals(listOf("Plasmo Voice: UDP 25565 busy here"), notice!!.args)
+        assertEquals(null, VoiceStatus.takeGuestNotice { it == VoiceMod.PLASMO })
+    }
+
+    @Test
+    fun `no guest notice without a voice mod installed here`() {
+        VoiceStatus.connectedAsGuest = true
+        VoiceStatus.guestNoticePending = true
+        assertEquals(null, VoiceStatus.takeGuestNotice { false })
+        assertEquals(false, VoiceStatus.guestNoticePending)
     }
 }
