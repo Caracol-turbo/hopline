@@ -10,9 +10,9 @@ mod.description = "Play your singleplayer world with friends in one click: no ac
 deps.fabric_loader = "0.20.1"
 loomx.loom_version = "1.19-SNAPSHOT"
 
-# Store project ids (empty until the Modrinth/CurseForge projects exist: publishing is then a dry run)
-publish.modrinth = ""
-publish.curseforge = ""
+# Store project ids (Modrinth project ToHMhDX0, CurseForge project 1890640)
+publish.modrinth = "ToHMhDX0"
+publish.curseforge = "1890640"
 
 ["1.20.1"]
 mod.mc_releases = ["1.20", "1.20.1"]
