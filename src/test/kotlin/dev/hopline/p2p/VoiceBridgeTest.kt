@@ -129,21 +129,23 @@ class VoiceChannelsTest {
         return server
     }
 
-    private fun roundTrip(guestPort: Int, sent: ByteArray): ByteArray? {
+    // Each voice client keeps its own socket for the whole test: a socket closed after one round trip can have its
+    // port handed to the next one, which then receives the first bridge's late replies.
+    private fun roundTrip(voiceClient: DatagramSocket, guestPort: Int, sent: ByteArray, expected: ByteArray): ByteArray? {
         val loopback = InetAddress.getLoopbackAddress()
-        DatagramSocket(InetSocketAddress(loopback, 0)).use { voiceClient ->
-            voiceClient.soTimeout = 1_000
-            for (attempt in 0 until 10) {
-                voiceClient.send(DatagramPacket(sent, sent.size, loopback, guestPort))
-                try {
-                    val p = DatagramPacket(ByteArray(2048), 2048)
-                    voiceClient.receive(p)
-                    return p.data.copyOf(p.length)
-                } catch (_: SocketTimeoutException) {
-                }
+        voiceClient.soTimeout = 1_000
+        var last: ByteArray? = null
+        for (attempt in 0 until 10) {
+            voiceClient.send(DatagramPacket(sent, sent.size, loopback, guestPort))
+            try {
+                val p = DatagramPacket(ByteArray(2048), 2048)
+                voiceClient.receive(p)
+                last = p.data.copyOf(p.length)
+                if (last.contentEquals(expected)) return last
+            } catch (_: SocketTimeoutException) {
             }
         }
-        return null
+        return last
     }
 
     @Test
@@ -188,8 +190,15 @@ class VoiceChannelsTest {
         try {
             assertNotNull(client.connect(timeoutMs = 12_000L))
             val sent = ByteArray(300) { it.toByte() }
-            assertArrayEquals(sent.reversedArray(), roundTrip(svcGuest, sent), "channel 0 reaches only the SVC server")
-            assertArrayEquals(sent + byteArrayOf(0x7F), roundTrip(plasmoGuest, sent), "channel 1 reaches only the Plasmo server")
+            val loopback = InetAddress.getLoopbackAddress()
+            DatagramSocket(InetSocketAddress(loopback, 0)).use { svcClient ->
+                DatagramSocket(InetSocketAddress(loopback, 0)).use { plasmoClient ->
+                    val svcWant = sent.reversedArray()
+                    val plasmoWant = sent + byteArrayOf(0x7F)
+                    assertArrayEquals(svcWant, roundTrip(svcClient, svcGuest, sent, svcWant), "channel 0 reaches only the SVC server")
+                    assertArrayEquals(plasmoWant, roundTrip(plasmoClient, plasmoGuest, sent, plasmoWant), "channel 1 reaches only the Plasmo server")
+                }
+            }
         } finally {
             client.close()
             host.stop()
