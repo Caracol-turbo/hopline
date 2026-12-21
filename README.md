@@ -1,6 +1,6 @@
 [Español](README.es.md)
 
-<p align="center"><img src="src/main/resources/assets/hopline/icon.png" width="96" alt="Hopline logo"></p>
+<p align="center"><img src="docs/banner@2x.png" width="720" alt="Hopline"></p>
 
 # Hopline
 
