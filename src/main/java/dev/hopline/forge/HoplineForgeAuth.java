@@ -14,12 +14,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.network.NetworkEvent;
@@ -57,6 +59,30 @@ public final class HoplineForgeAuth {
         MinecraftForge.EVENT_BUS.addListener(HoplineForgeAuth::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(HoplineForgeAuth::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(HoplineForgeAuth::onLivingAttack);
+        MinecraftForge.EVENT_BUS.addListener(HoplineForgeAuth::onClientTick);
+    }
+
+    /**
+     * Challenge received but not shown yet. It arrives while the guest's client is still on the
+     * level-loading screen, which closes whatever screen is open once the world is ready, so the
+     * password screen would vanish with it: it opens once the guest is in the world instead.
+     */
+    private static final AtomicReference<AuthChallengePayload> RECEIVED = new AtomicReference<>();
+
+    private static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || RECEIVED.get() == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getConnection() == null) {
+            RECEIVED.set(null); // disconnected before it could be shown
+            return;
+        }
+        if (mc.player == null || mc.screen instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen) return;
+        AuthChallengePayload challenge = RECEIVED.getAndSet(null);
+        if (challenge == null) return;
+        AuthClient.INSTANCE.onChallenge(challenge, answer -> {
+            mc.execute(() -> HoplineForgeNet.CHANNEL.sendToServer(answer));
+            return kotlin.Unit.INSTANCE;
+        });
     }
 
     /** A frozen guest cannot defend themselves: nothing hurts them until they answer. */
@@ -99,10 +125,7 @@ public final class HoplineForgeAuth {
     /** S2C: the guest's client answers with the password screen (AuthClient). */
     static void onChallenge(AuthChallengePayload challenge, Supplier<NetworkEvent.Context> context) {
         context.get().setPacketHandled(true);
-        Minecraft.getInstance().execute(() -> AuthClient.INSTANCE.onChallenge(challenge, answer -> {
-            Minecraft.getInstance().execute(() -> HoplineForgeNet.CHANNEL.sendToServer(answer));
-            return kotlin.Unit.INSTANCE;
-        }));
+        RECEIVED.set(challenge); // shown by onClientTick once the guest is in the world
     }
 
     /** C2S: check the answer; kick on failure. */
