@@ -33,6 +33,8 @@ Join requests travel through the relay and ntfy.sh; no account and no server of 
 
 Built in are n0's four public relays (Europe, US East, US West, Asia-Pacific) and PermaLAN's own relays on Heroku in Europe and the US (always on); the fastest one answering is used. The Heroku relays need an access token that is built into Hopline; anyone can read it in the source (it only stops casual abuse). `hopline.relays` and `hopline.relay.token` still let you use your own relay; your token is sent only to the relays you list.
 
+The Europe relay is donated by [Jesús Rodríguez (@Jelosus2)](https://github.com/Jelosus2). Thank you!
+
 ## Features
 
 - **Simple Voice Chat** works over the P2P link (experimental; full Simple Voice Chat and Plasmo Voice support on every route is planned for 1.1).

@@ -33,6 +33,8 @@ Las solicitudes de unión viajan por el relay y por ntfy.sh; no hace falta ningu
 
 Integrados están los cuatro relays públicos de n0 (Europa, EE. UU. Este, EE. UU. Oeste, Asia-Pacífico) y los relays propios de PermaLAN en Heroku, en Europa y EE. UU. (siempre activos); se usa el que responde más rápido. Los relays de Heroku necesitan un token de acceso que viene dentro de Hopline; cualquiera puede leerlo en el código (solo evita el abuso casual). `hopline.relays` y `hopline.relay.token` siguen sirviendo para usar tu propio relay; tu token solo se envía a los relays que indiques.
 
+El relay de Europa lo dona [Jesús Rodríguez (@Jelosus2)](https://github.com/Jelosus2). ¡Gracias!
+
 ## Características
 
 - **Simple Voice Chat** funciona sobre el enlace P2P (experimental; el soporte completo de Simple Voice Chat y Plasmo Voice en todas las rutas llegará en la 1.1).
