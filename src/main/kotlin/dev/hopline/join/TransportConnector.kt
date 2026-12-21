@@ -23,8 +23,8 @@ object TransportConnector {
     const val P2P_CONNECT_TIMEOUT_MS = 15_000L
     val DIRECT_TRANSPORT_TYPES = setOf("lan", "tailscale", "upnp")
 
-    /** A tunnel service older PermaLAN hosts published; no longer supported. */
-    private const val LEGACY_IGNORED_TYPE = "e4mc"
+    /** Transport types this version can dial; anything else (e.g. from old leases) is ignored. */
+    private val KNOWN_TYPES = DIRECT_TRANSPORT_TYPES + "p2p"
 
     enum class Phase { DIRECT, P2P, OTHER }
 
@@ -35,7 +35,7 @@ object TransportConnector {
 
     /** [DevFlags.GUEST_TRANSPORTS]: a guest only tries the listed transport types. */
     fun allowed(offered: List<Transport>): List<Transport> {
-        val all = offered.filterNot { it.type == LEGACY_IGNORED_TYPE }
+        val all = offered.filter { it.type in KNOWN_TYPES }
         val only = DevFlags.typeList(DevFlags.GUEST_TRANSPORTS) ?: return all
         val kept = all.filter { it.type in only }
         Hopline.LOG.warn("Join: only trying transports {} ({} of {} offered)", only, kept.size, all.size)
