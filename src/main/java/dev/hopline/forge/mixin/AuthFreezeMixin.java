@@ -1,6 +1,16 @@
 package dev.hopline.forge.mixin;
 
 import dev.hopline.forge.HoplineForgeAuth;
+import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundEditBookPacket;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket;
+import net.minecraft.network.protocol.game.ServerboundPickItemPacket;
+import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.network.protocol.game.ServerboundTeleportToEntityPacket;
+import net.minecraft.network.protocol.game.ServerboundPaddleBoatPacket;
+import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundChatPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
@@ -98,5 +108,61 @@ public abstract class AuthFreezeMixin {
     @Inject(method = "handleSetCreativeModeSlot", at = @At("HEAD"), cancellable = true)
     private void hopline$freezeSetCreativeModeSlot(ServerboundSetCreativeModeSlotPacket packet, CallbackInfo ci) {
         if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handleSignUpdate", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezeSignUpdate(ServerboundSignUpdatePacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handleEditBook", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezeEditBook(ServerboundEditBookPacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handleClientCommand", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezeClientCommand(ServerboundClientCommandPacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handlePlayerAbilities", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezePlayerAbilities(ServerboundPlayerAbilitiesPacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handlePickItem", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezePickItem(ServerboundPickItemPacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handleRenameItem", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezeRenameItem(ServerboundRenameItemPacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handleSelectTrade", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezeSelectTrade(ServerboundSelectTradePacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handleTeleportToEntityPacket", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezeTeleportToEntityPacket(ServerboundTeleportToEntityPacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    @Inject(method = "handlePaddleBoat", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezePaddleBoat(ServerboundPaddleBoatPacket packet, CallbackInfo ci) {
+        if (hopline$frozen()) ci.cancel();
+    }
+
+    /**
+     * Other mods' C2S packets would let a frozen guest act through them. Only the channels the
+     * password answer and Forge's own handshake travel on stay open.
+     */
+    @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
+    private void hopline$freezeCustomPayload(ServerboundCustomPayloadPacket packet, CallbackInfo ci) {
+        if (!hopline$frozen()) return;
+        String namespace = ((net.minecraftforge.network.ICustomPacket<?>) packet).getName().getNamespace();
+        if (!namespace.equals("hopline") && !namespace.equals("forge") && !namespace.equals("fml") && !namespace.equals("minecraft")) ci.cancel();
     }
 }

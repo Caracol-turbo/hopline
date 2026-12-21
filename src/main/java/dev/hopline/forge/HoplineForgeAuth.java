@@ -20,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.PacketDistributor;
@@ -31,6 +32,10 @@ import net.minecraftforge.network.PacketDistributor;
  * timeout. Until then {@link AuthFreezeMixin} freezes the guest (no movement, interaction, chat or
  * commands), the closest equivalent to the pre-spawn block the newer loaders get for free.
  * Same conversation as the configuration-phase check on newer versions (see AUTH_NET_SPEC.md).
+ *
+ * Known limit of the play-phase check: while the challenge is open the guest is already in the
+ * world, so their client receives chunks and chat and others see them join. They cannot act or
+ * be hurt (LivingAttackEvent below) until they answer.
  */
 public final class HoplineForgeAuth {
     private HoplineForgeAuth() {}
@@ -51,6 +56,12 @@ public final class HoplineForgeAuth {
         HoplineForgeNet.register();
         MinecraftForge.EVENT_BUS.addListener(HoplineForgeAuth::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(HoplineForgeAuth::onPlayerLoggedOut);
+        MinecraftForge.EVENT_BUS.addListener(HoplineForgeAuth::onLivingAttack);
+    }
+
+    /** A frozen guest cannot defend themselves: nothing hurts them until they answer. */
+    private static void onLivingAttack(LivingAttackEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && isPending(player)) event.setCanceled(true);
     }
 
     /** True while the guest has not answered the password challenge yet; the freeze mixin (in dev.hopline.forge.mixin, a separate package by Mixin's rules) gates on this. */
@@ -98,17 +109,14 @@ public final class HoplineForgeAuth {
     static void onAnswer(AuthAnswerPayload answer, Supplier<NetworkEvent.Context> contextSupplier) {
         NetworkEvent.Context context = contextSupplier.get();
         ServerPlayer sender = context.getSender();
+        context.setPacketHandled(true);
         context.enqueueWork(() -> {
-            try {
-                if (sender == null) return;
-                PENDING.remove(sender.getUUID());
-                MinecraftServer server = sender.getServer();
-                if (server == null) return;
-                Component reason = AuthHost.INSTANCE.onAnswer(server, sender.getGameProfile(), answer);
-                if (reason != null) sender.connection.disconnect(reason);
-            } finally {
-                context.setPacketHandled(true);
-            }
+            if (sender == null) return;
+            PENDING.remove(sender.getUUID());
+            MinecraftServer server = sender.getServer();
+            if (server == null) return;
+            Component reason = AuthHost.INSTANCE.onAnswer(server, sender.getGameProfile(), answer);
+            if (reason != null) sender.connection.disconnect(reason);
         });
     }
 }
