@@ -32,7 +32,12 @@ data class HostOffer(
     val rid: String? = null,
     /** UDP port of the host's Simple Voice Chat server, carried over the P2P session; null without it. */
     val voice: Int? = null,
+    /** Every voice mod the host serves (one datagram channel each); null from older hosts, which only have [voice]. */
+    val vc: List<VoiceSpec>? = null,
 )
+
+/** One voice mod in a [HostOffer]: [mod] is "svc" or "plasmo", [ch] the datagram channel. */
+data class VoiceSpec(val mod: String, val port: Int, val ch: Int)
 
 data class ClientRequest(
     val v: Int = 1,
@@ -90,6 +95,7 @@ object P2pSignal {
         relayUrl: String? = null,
         relayId: ByteArray? = null,
         voicePort: Int? = null,
+        voices: List<VoiceSpec> = emptyList(),
     ): Transport {
         require(pubKeyRaw.size == Crypto.PUBLIC_KEY_SIZE) {
             "Host public key must be ${Crypto.PUBLIC_KEY_SIZE} bytes"
@@ -102,6 +108,7 @@ object P2pSignal {
             relay = if (rid != null) relayUrl else null,
             rid = rid,
             voice = voicePort?.takeIf { it in 1..65535 },
+            vc = voices.takeIf { it.isNotEmpty() },
         )
         return Transport(TRANSPORT_TYPE, gson.toJson(offer))
     }
@@ -129,6 +136,7 @@ object P2pSignal {
             relay = if (relayOk) parsed.relay else null,
             rid = if (relayOk) parsed.rid else null,
             voice = parsed.voice?.takeIf { it in 1..65535 },
+            vc = parsed.vc?.filter { it != null && !it.mod.isNullOrBlank() && it.port in 1..65535 && it.ch in 0..7 }?.takeIf { it.isNotEmpty() },
         )
     }
 

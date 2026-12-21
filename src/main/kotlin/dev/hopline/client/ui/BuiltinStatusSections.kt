@@ -200,6 +200,10 @@ internal object BuiltinStatusSections {
             }
             cols.item("hopline.status.label.router", routerText, routerColor)
 
+            dev.hopline.p2p.VoiceStatus.line()?.let { t ->
+                cols.item("hopline.status.label.voice", Component.translatable(t.key, *t.args.toTypedArray()).string)
+            }
+
             val peer = P2pDiagnostics.lastRequestPeer
             val requestAt = P2pDiagnostics.lastRequestAtMillis
             if (peer != null && requestAt != null) {

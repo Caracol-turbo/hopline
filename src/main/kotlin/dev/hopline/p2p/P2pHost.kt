@@ -52,12 +52,14 @@ class P2pHost(
     private var offerCandidates: List<Candidate>? = null
     @Volatile
     private var offerVoicePort: Int? = null
+    @Volatile
+    private var offerVoices: List<VoiceSpec> = emptyList()
 
     @Volatile
     private var engine: P2pEngine? = null
 
     @Volatile
-    private var voiceBridge: HostVoiceBridge? = null
+    private var voiceBridges: List<HostVoiceBridge> = emptyList()
 
     @Volatile
     private var pollThread: Thread? = null
@@ -174,17 +176,21 @@ class P2pHost(
             }
         }
 
-        val voicePort = VoiceChat.hostPort(lanPort)
+        val voices = VoiceMods.hostEndpoints(lanPort)
+        val voicePort = voices.firstOrNull { it.mod == VoiceMod.SVC }?.port
+        val voiceSpecs = voices.map { VoiceSpec(it.mod.id, it.port, it.mod.channel) }
         offerPubRaw = pubRaw
         offerCandidates = candidates
         offerVoicePort = voicePort
+        offerVoices = voiceSpecs
         val relay = if (stopped.get()) null else startRelay(pubRaw, keyPair, candidates)
 
         Hopline.LOG.info("P2P host listening on UDP port {} with {} candidate(s)", eng.localPort, candidates.size)
         P2pDiagnostics.listening = true
         TunnelGuests.hosting = true
-        if (voicePort != null) voiceBridge = HostVoiceBridge(eng, voicePort)
-        return P2pSignal.encodeOffer(pubRaw, candidates, relay?.relayUrl, relay?.let { relayIdentity?.endpointId }, voicePort)
+        voiceBridges = voices.map { HostVoiceBridge(eng, it.port, it.mod.channel) }
+        VoiceStatus.hosting = voices
+        return P2pSignal.encodeOffer(pubRaw, candidates, relay?.relayUrl, relay?.let { relayIdentity?.endpointId }, voicePort, voiceSpecs)
     }
 
     @Volatile
@@ -349,7 +355,7 @@ class P2pHost(
     private fun publishOffer(relayUrl: String?) {
         val pubRaw = offerPubRaw ?: return
         val candidates = offerCandidates ?: return
-        val offer = P2pSignal.encodeOffer(pubRaw, candidates, relayUrl, relayIdentity?.endpointId, offerVoicePort)
+        val offer = P2pSignal.encodeOffer(pubRaw, candidates, relayUrl, relayIdentity?.endpointId, offerVoicePort, offerVoices)
         onRelayChanged?.invoke(offer)
     }
 
@@ -479,8 +485,9 @@ class P2pHost(
         keepaliveThread = null
         recheckThread?.interrupt()
         recheckThread = null
-        voiceBridge?.close()
-        voiceBridge = null
+        voiceBridges.forEach { it.close() }
+        VoiceStatus.hosting = emptyList()
+        voiceBridges = emptyList()
         engine?.close()
         engine = null
         val mapping = upnpMapping

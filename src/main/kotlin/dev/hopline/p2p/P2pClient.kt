@@ -453,10 +453,20 @@ class P2pClient(
             ss.localPort,
         )
         P2pDiagnostics.lastResult = "connected"
-        val voicePort = session.host.offer.voice
-        if (voicePort != null && VoiceChat.installed()) {
-            voiceBridge = GuestVoiceBridge.start(eng, sessionId, voicePort)
+        val specs = session.host.offer.vc
+            ?: session.host.offer.voice?.let { listOf(VoiceSpec(VoiceMod.SVC.id, it, VoiceMod.SVC.channel)) }.orEmpty()
+        val started = ArrayList<GuestVoiceBridge>()
+        val active = ArrayList<VoiceEndpointInternal>()
+        for (spec in specs) {
+            val mod = VoiceMod.byId(spec.mod) ?: continue
+            if (!VoiceMods.installed(mod)) continue
+            val bridge = GuestVoiceBridge.start(eng, sessionId, spec.port, spec.ch) ?: continue
+            started.add(bridge)
+            active.add(VoiceEndpointInternal(mod, spec.port))
         }
+        voiceBridges = started
+        VoiceStatus.guestBridges = active
+        VoiceStatus.connectedAsGuest = true
         val connectedPunch = eng.punchStats(sessionId) ?: P2pPunchStats(0, 0, emptyMap())
         P2pDiagnostics.lastPunch = connectedPunch.describe()
         P2pDiagnostics.lastPunchAtMillis = System.currentTimeMillis()
@@ -502,7 +512,7 @@ class P2pClient(
     }
 
     @Volatile
-    private var voiceBridge: GuestVoiceBridge? = null
+    private var voiceBridges: List<GuestVoiceBridge> = emptyList()
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -516,8 +526,10 @@ class P2pClient(
         acceptThread = null
         relayClient?.let { runCatching { it.close() } }
         relayClient = null
-        voiceBridge?.close()
-        voiceBridge = null
+        voiceBridges.forEach { it.close() }
+        VoiceStatus.guestBridges = emptyList()
+        VoiceStatus.connectedAsGuest = false
+        voiceBridges = emptyList()
         engine?.close()
         engine = null
         signalPath?.let { deleteSignalQuietly(it) }

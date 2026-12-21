@@ -419,23 +419,34 @@ internal class P2pEngine {
 
     // ---------------------------------------------------------------- unreliable datagrams (voice chat)
 
-    /** Receives datagrams the peer sent with [sendDatagram] (called on the engine thread). */
-    @Volatile
-    var datagramHandler: ((sessionId: Int, data: ByteArray) -> Unit)? = null
+    /** One handler per datagram channel (0 = Simple Voice Chat, 1 = Plasmo Voice); called on the engine thread. */
+    private val datagramHandlers = java.util.concurrent.atomic.AtomicReferenceArray<((sessionId: Int, data: ByteArray) -> Unit)?>(MAX_DATAGRAM_CHANNELS)
+
+    fun setDatagramHandler(channel: Int, handler: ((sessionId: Int, data: ByteArray) -> Unit)?) {
+        if (channel !in 0 until MAX_DATAGRAM_CHANNELS) return
+        datagramHandlers.set(channel, handler)
+    }
+
+    /** Receives datagrams the peer sent with [sendDatagram] on channel 0 (alias kept for older code). */
+    var datagramHandler: ((sessionId: Int, data: ByteArray) -> Unit)?
+        get() = datagramHandlers.get(0)
+        set(value) { datagramHandlers.set(0, value) }
 
     /**
      * Sends [data] once, unreliably and encrypted, over the session's current path (direct or relay).
      * Only for peers that announced support (a host with a voice port in its offer, or a guest that sent
      * one first): older versions would take it for a stream.
      */
-    fun sendDatagram(sessionId: Int, data: ByteArray) {
+    fun sendDatagram(sessionId: Int, data: ByteArray, channel: Int = 0) {
+        if (channel !in 0 until MAX_DATAGRAM_CHANNELS) return
         if (data.isEmpty() || data.size > MAX_DATAGRAM_PAYLOAD) return
         enqueueCommand {
             val session = sessions[sessionId] ?: return@enqueueCommand
             val chan = session.secureChannel ?: return@enqueueCommand
             val peer = session.peerAddress ?: return@enqueueCommand
             val plain = ByteArray(4 + data.size)
-            plain[0] = 0xFF.toByte(); plain[1] = 0xFF.toByte(); plain[2] = 0xFF.toByte(); plain[3] = 0xFF.toByte()
+            val conv = DATAGRAM_CONV - channel
+            for (i in 0 until 4) plain[i] = ((conv shr (8 * i)) and 0xFF).toByte()
             System.arraycopy(data, 0, plain, 4, data.size)
             sendUdp(session, chan.seal(plain), peer)
         }
@@ -721,8 +732,9 @@ internal class P2pEngine {
             session.pathKind = matchCandidateKind(session.candidates, sender)
         }
 
-        if (plain.size > 4 && readU32LE(plain, 0) == DATAGRAM_CONV) {
-            datagramHandler?.invoke(session.sessionId, plain.copyOfRange(4, plain.size))
+        val datagramConv = if (plain.size > 4) readU32LE(plain, 0) else -1L
+        if (datagramConv >= DATAGRAM_CONV - (MAX_DATAGRAM_CHANNELS - 1) && datagramConv <= DATAGRAM_CONV) {
+            datagramHandlers.get((DATAGRAM_CONV - datagramConv).toInt())?.invoke(session.sessionId, plain.copyOfRange(4, plain.size))
             return
         }
         if (plain.size < Kcp.IKCP_OVERHEAD) return
@@ -1559,6 +1571,7 @@ internal class P2pEngine {
 
         /** Conversation id reserved for unreliable datagrams; streams never reach it. */
         private const val DATAGRAM_CONV = 0xFFFFFFFFL
+        private const val MAX_DATAGRAM_CHANNELS = 8
         const val MAX_DATAGRAM_PAYLOAD = 1200
 
         private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L

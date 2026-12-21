@@ -8,14 +8,99 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Simple Voice Chat (mod id "voicechat") talks over its own UDP port, which the P2P bridge and the
- * relay would not carry. The host names that port in its P2P offer; a guest connected over P2P
- * listens on the same port on 127.0.0.1 (where its game thinks the server is) and both sides pass
- * the voice packets as encrypted datagrams of the P2P session.
+ * Voice mods talk over their own UDP ports, which the P2P bridge and the relay would not carry.
+ * The host names those ports in its P2P offer; a guest connected over P2P listens on the same
+ * ports on 127.0.0.1 (where its game thinks the server is) and both sides pass the voice packets
+ * as encrypted datagrams of the P2P session, one datagram channel per voice mod.
  */
+internal enum class VoiceMod(val id: String, val modIds: Set<String>, val channel: Int, val displayName: String) {
+    SVC("svc", setOf("voicechat"), 0, "Simple Voice Chat"),
+    PLASMO("plasmo", setOf("plasmovoice"), 1, "Plasmo Voice"),
+    ;
+
+    companion object {
+        fun byId(id: String): VoiceMod? = entries.firstOrNull { it.id == id }
+    }
+}
+
+internal data class VoiceEndpointInternal(val mod: VoiceMod, val port: Int)
+
+internal object VoiceMods {
+    @Volatile internal var testInstalled: Set<VoiceMod>? = null
+    @Volatile internal var testHostPorts: Map<VoiceMod, Int>? = null
+    @Volatile internal var testGuestPorts: Map<VoiceMod, Int>? = null
+    @Volatile internal var testConfigDir: Path? = null
+
+    private val warnedCollision = AtomicBoolean(false)
+
+    fun installed(mod: VoiceMod): Boolean {
+        testInstalled?.let { return mod in it }
+        if (mod == VoiceMod.SVC) VoiceChat.testInstalled?.let { return it }
+        return try {
+            Hopline.modListProvider().any { it.substringBefore('@') in mod.modIds }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun hostEndpoints(gamePort: Int): List<VoiceEndpointInternal> {
+        val out = ArrayList<VoiceEndpointInternal>(2)
+        for (mod in VoiceMod.entries) {
+            if (!installed(mod)) continue
+            val port = testHostPorts?.get(mod)
+                ?: if (mod == VoiceMod.SVC) (VoiceChat.testHostPort ?: gamePort) else plasmoPort(gamePort)
+            if (out.any { it.port == port }) {
+                if (warnedCollision.compareAndSet(false, true)) {
+                    Hopline.LOG.warn("Voice chat: {} uses the same UDP port as another voice mod; only the first is carried", mod.displayName)
+                }
+                continue
+            }
+            out.add(VoiceEndpointInternal(mod, port))
+        }
+        return out
+    }
+
+    /** Plasmo Voice's UDP port: `[host] port` of its config, 0 or unreadable meaning the game port. */
+    fun plasmoPort(gamePort: Int): Int {
+        val dir = testConfigDir ?: Path.of(System.getProperty("user.dir"), "config")
+        val text = try {
+            val file = dir.resolve("plasmovoice").resolve("config.toml")
+            if (Files.isRegularFile(file)) Files.readString(file) else null
+        } catch (_: Exception) {
+            null
+        }
+        return parsePlasmoPort(text, gamePort)
+    }
+}
+
+/** Reads `port = N` of the `[host]` section; anything missing, 0 or out of range gives [gamePort]. */
+internal fun parsePlasmoPort(toml: String?, gamePort: Int): Int {
+    if (toml == null) return gamePort
+    var inHost = false
+    for (raw in toml.lineSequence()) {
+        val line = raw.trim()
+        if (line.isEmpty() || line.startsWith("#")) continue
+        if (line.startsWith("[")) {
+            if (inHost) return gamePort
+            inHost = line.substringBefore('#').trim() == "[host]"
+            continue
+        }
+        if (!inHost) continue
+        val key = line.substringBefore('=', "").trim()
+        if (key != "port") continue
+        val value = line.substringAfter('=').substringBefore('#').trim().toIntOrNull() ?: return gamePort
+        return if (value in 1..65535) value else gamePort
+    }
+    return gamePort
+}
+
+/** Simple Voice Chat (mod id "voicechat") facade kept for existing callers. */
 internal object VoiceChat {
     const val MOD_ID = "voicechat"
 
@@ -24,27 +109,21 @@ internal object VoiceChat {
     @Volatile internal var testHostPort: Int? = null
     @Volatile internal var testGuestPort: Int? = null
 
-    fun installed(): Boolean = testInstalled ?: try {
-        Hopline.modListProvider().any { it.substringBefore('@') == MOD_ID }
-    } catch (_: Exception) {
-        false
-    }
+    fun installed(): Boolean = VoiceMods.installed(VoiceMod.SVC)
 
     /**
      * The UDP port of the host's voice server, or null without Simple Voice Chat. In a world
      * opened to LAN (always the case with PermaLAN) Simple Voice Chat moves its server to the
      * game's port number, whatever its config says.
      */
-    fun hostPort(gamePort: Int): Int? {
-        if (!installed()) return null
-        return testHostPort ?: gamePort
-    }
+    fun hostPort(gamePort: Int): Int? =
+        VoiceMods.hostEndpoints(gamePort).firstOrNull { it.mod == VoiceMod.SVC }?.port
 
     internal val LOOPBACK: InetAddress = dev.hopline.util.Loopback.V4
 }
 
 /** Host side: one local socket per guest session, between the session and the voice server. */
-internal class HostVoiceBridge(private val engine: P2pEngine, private val voicePort: Int) : AutoCloseable {
+internal class HostVoiceBridge(private val engine: P2pEngine, private val voicePort: Int, private val channel: Int = 0) : AutoCloseable {
     private val sockets = ConcurrentHashMap<Int, DatagramSocket>()
     private val lastUse = ConcurrentHashMap<Int, Long>()
 
@@ -52,7 +131,7 @@ internal class HostVoiceBridge(private val engine: P2pEngine, private val voiceP
     private var closed = false
 
     init {
-        engine.datagramHandler = { sessionId, data -> fromGuest(sessionId, data) }
+        engine.setDatagramHandler(channel) { sessionId, data -> fromGuest(sessionId, data) }
         Hopline.LOG.info("Voice chat: P2P guests reach the voice server on UDP port {}", voicePort)
     }
 
@@ -84,7 +163,7 @@ internal class HostVoiceBridge(private val engine: P2pEngine, private val voiceP
                 val packet = DatagramPacket(buf, buf.size)
                 socket.receive(packet)
                 lastUse[sessionId] = System.currentTimeMillis()
-                engine.sendDatagram(sessionId, packet.data.copyOf(packet.length))
+                engine.sendDatagram(sessionId, packet.data.copyOf(packet.length), channel)
             } catch (_: SocketTimeoutException) {
                 val idle = System.currentTimeMillis() - (lastUse[sessionId] ?: 0L)
                 if (idle > IDLE_CLOSE_MILLIS) break
@@ -99,7 +178,7 @@ internal class HostVoiceBridge(private val engine: P2pEngine, private val voiceP
 
     override fun close() {
         closed = true
-        engine.datagramHandler = null
+        engine.setDatagramHandler(channel, null)
         sockets.values.forEach { it.close() }
         sockets.clear()
     }
@@ -116,12 +195,13 @@ internal class GuestVoiceBridge private constructor(
     private val engine: P2pEngine,
     private val sessionId: Int,
     private val socket: DatagramSocket,
+    private val channel: Int,
 ) : AutoCloseable {
     @Volatile
     private var voiceClient: SocketAddress? = null
 
     init {
-        engine.datagramHandler = { sid, data ->
+        engine.setDatagramHandler(channel) { sid, data ->
             val to = voiceClient
             if (sid == sessionId && to != null) {
                 try {
@@ -140,7 +220,7 @@ internal class GuestVoiceBridge private constructor(
                 val packet = DatagramPacket(buf, buf.size)
                 socket.receive(packet)
                 voiceClient = packet.socketAddress
-                engine.sendDatagram(sessionId, packet.data.copyOf(packet.length))
+                engine.sendDatagram(sessionId, packet.data.copyOf(packet.length), channel)
             } catch (_: IOException) {
                 break
             }
@@ -148,17 +228,18 @@ internal class GuestVoiceBridge private constructor(
     }
 
     override fun close() {
-        engine.datagramHandler = null
+        engine.setDatagramHandler(channel, null)
         socket.close()
     }
 
     companion object {
         /** Listens on 127.0.0.1:[port]; null (and voice chat stays off) when the port is taken. */
-        fun start(engine: P2pEngine, sessionId: Int, hostPort: Int): GuestVoiceBridge? = try {
-            val port = VoiceChat.testGuestPort ?: hostPort
+        fun start(engine: P2pEngine, sessionId: Int, hostPort: Int, channel: Int = 0): GuestVoiceBridge? = try {
+            val mod = VoiceMod.entries.firstOrNull { it.channel == channel }
+            val port = mod?.let { VoiceMods.testGuestPorts?.get(it) } ?: (if (channel == 0) VoiceChat.testGuestPort else null) ?: hostPort
             val socket = DatagramSocket(InetSocketAddress(VoiceChat.LOOPBACK, port))
             Hopline.LOG.info("Voice chat: carried over P2P (local UDP port {})", port)
-            GuestVoiceBridge(engine, sessionId, socket)
+            GuestVoiceBridge(engine, sessionId, socket, channel)
         } catch (e: IOException) {
             Hopline.LOG.warn("Voice chat: cannot listen on local UDP port {}: {}", hostPort, e.message)
             null
