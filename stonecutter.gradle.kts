@@ -62,6 +62,7 @@ stonecutter parameters {
             replace("import net.minecraft.client.GuiMessageTag;", "import net.minecraft.client.multiplayer.chat.GuiMessageTag;")
             replace("v2.ClientCommandManager;", "v2.ClientCommands;")
             replace("ClientCommandManager.literal(", "ClientCommands.literal(")
+            replace("ClientCommandManager.argument(", "ClientCommands.argument(")
             replace("context.networkHandler()", "context.packetListener()")
             replace("PayloadTypeRegistry.playS2C()", "PayloadTypeRegistry.clientboundPlay()")
             replace("PayloadTypeRegistry.playC2S()", "PayloadTypeRegistry.serverboundPlay()")

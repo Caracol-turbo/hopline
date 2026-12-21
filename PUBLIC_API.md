@@ -16,6 +16,21 @@ change within the 1.x line.
 - `dev.hopline.HookRegistration` — handle returned by a hook registration; `close()` removes the listener (closing twice is harmless).
 - `dev.hopline.HoplineHooks` — registry for worlds another mod shares its own way (`registerInviteHandledElsewhere`, `inviteHandledElsewhere`) and `openingLanForInvite`.
 
+## dev.hopline.api.transport (transport API, version 1)
+
+Stable API for add-on routes (another way to reach a host, e.g. an add-on mod). No Minecraft classes; texts are translation keys. Additive only within `HoplineTransports.API_VERSION` 1.
+
+- `dev.hopline.api.transport.HoplineTransports` — registry of add-on routes (`API_VERSION`, `BUILT_IN_TYPES`, `register`, `all`, `forType`); `register` returns a `HookRegistration` and rejects malformed, built-in or duplicate types.
+- `dev.hopline.api.transport.HoplineTransport` — an add-on route (`type`, `displayName`, `joinBudgetMs`, `status`, `startHosting`, `connect`, `slowRelayAdvice`); its join attempt runs alongside Hopline's P2P attempt.
+- `dev.hopline.api.transport.HostedRoute` — the host side of a route for one shared world (`addresses`, `close`).
+- `dev.hopline.api.transport.RouteTunnel` — a guest's open path to the host (`localPort`, `summary`, `close`).
+- `dev.hopline.api.transport.TransportStatus` — what a route can do right now (`state`: `READY`, `STARTING`, `UNAVAILABLE`; `detail`).
+- `dev.hopline.api.transport.Text` — a translation key with plain-text arguments (`key`, `args`).
+- `dev.hopline.api.transport.SlowRelayContext` — passed to `slowRelayAdvice` when a session runs over a slow relay (`side`: `HOST`, `GUEST`; `peerOffered`; `slowPlayers`).
+- `dev.hopline.api.transport.RouteAdvice` — what Hopline shows for a slow relay (`title`, `body`, `logOnly`); once per session, with "Don't show again" per route type (`/hopline hint off <type>`).
+- `dev.hopline.api.transport.HoplineVoice` — voice chat integration for add-on routes (`hostEndpoints(gamePort): List<VoiceEndpoint>` and `reportHostBridge(mod, routeType, active)` on the host, `installedLocally(mod)` and `reportGuestBridge(mod, port, active)` on the guest). Additive to API v1.
+- `dev.hopline.api.transport.VoiceEndpoint` — a voice mod endpoint on the host (`mod`: `"svc"` or `"plasmo"`, `port`). Additive to API v1.
+
 ## dev.hopline.client
 
 - `dev.hopline.client.HoplineClient.lastDisconnectReasonKey` — translation key of the reason of the last disconnect screen (for example `multiplayer.disconnect.server_shutdown`), or null.
@@ -135,10 +150,10 @@ change within the 1.x line.
 
 ## dev.hopline.join
 
-- `dev.hopline.join.ActiveTunnel` — the single P2P tunnel the player is connected through (`set`, `current`, `close`, `tick`, `closeIfDisconnected`).
-- `dev.hopline.join.TransportConnector` — finds a working path from a host's transports (direct probes, then P2P) and returns a `Route`.
+- `dev.hopline.join.ActiveTunnel` — the single tunnel the player is connected through, a P2P client or an add-on `RouteTunnel` (`set`, `current`, `close`, `tick`, `takeJustJoined`, `closeIfDisconnected`).
+- `dev.hopline.join.TransportConnector` — finds a working path from a host's transports (direct probes, then P2P with the add-on routes alongside) and returns a `Route`.
 - `dev.hopline.join.TransportConnector.Phase` — connection phase reported while trying transports (`DIRECT`, `P2P`, `OTHER`).
-- `dev.hopline.join.TransportConnector.Route` — where to connect (`host`, `port`, `via`, and the owning `p2p` client or null).
+- `dev.hopline.join.TransportConnector.Route` — where to connect (`host`, `port`, `via`, the owning `p2p` client or null, the add-on `tunnel` or null, `closeable`, `close`).
 
 ## dev.hopline.p2p
 
@@ -150,6 +165,7 @@ change within the 1.x line.
 - `dev.hopline.p2p.P2pClient` — joins a host through its P2P offer (`connect`, `stats`, `reportFailure`, `close`).
 - `dev.hopline.p2p.P2pDiagnostics` — last known P2P diagnostic state for status screens.
 - `dev.hopline.p2p.P2pHost` — publishes and runs a P2P host for a room (`start`, `stats`, `stop`, `onGuestP2pFailed`).
+- `dev.hopline.p2p.RelayHealth` — health of the relay a P2P engine uses (`ownRelay`, `rateLimited`, `throttledForMs`).
 - `dev.hopline.p2p.P2pSessionStats` — statistics of one P2P session (peer, address, path kind, RTT, bytes in/out, connected).
 - `dev.hopline.p2p.P2pSignal` — signaling wire format helpers (base64, offers, requests, encrypted cloud requests, fail reports, paths).
 - `dev.hopline.p2p.SignalCandidate` — candidate address carried in signaling JSON (`kind`, `host`, `port`).

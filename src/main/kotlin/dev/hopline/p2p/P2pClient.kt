@@ -22,7 +22,7 @@ class P2pClient(
     private val peerName: String? = null,
     private val includeLoopback: Boolean = false,
     private val candidateTransform: ((List<Candidate>) -> List<Candidate>)? = null,
-) {
+) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val nextConv = AtomicLong(1L)
 
@@ -453,10 +453,27 @@ class P2pClient(
             ss.localPort,
         )
         P2pDiagnostics.lastResult = "connected"
-        val voicePort = session.host.offer.voice
-        if (voicePort != null && VoiceChat.installed()) {
-            voiceBridge = GuestVoiceBridge.start(eng, sessionId, voicePort)
+        val specs = session.host.offer.vc
+            ?: session.host.offer.voice?.let { listOf(VoiceSpec(VoiceMod.SVC.id, it, VoiceMod.SVC.channel)) }.orEmpty()
+        val started = ArrayList<GuestVoiceBridge>()
+        val active = ArrayList<VoiceEndpointInternal>()
+        val failed = ArrayList<VoiceEndpointInternal>()
+        for (spec in specs) {
+            val mod = VoiceMod.byId(spec.mod) ?: continue
+            if (!VoiceMods.installed(mod)) continue
+            val bridge = GuestVoiceBridge.start(eng, sessionId, spec.port, spec.ch)
+            if (bridge == null) {
+                failed.add(VoiceEndpointInternal(mod, spec.port))
+                continue
+            }
+            started.add(bridge)
+            active.add(VoiceEndpointInternal(mod, spec.port))
         }
+        voiceBridges = started
+        VoiceStatus.guestBridges = active
+        VoiceStatus.guestFailed = failed
+        VoiceStatus.connectedAsGuest = true
+        VoiceStatus.guestNoticePending = true
         val connectedPunch = eng.punchStats(sessionId) ?: P2pPunchStats(0, 0, emptyMap())
         P2pDiagnostics.lastPunch = connectedPunch.describe()
         P2pDiagnostics.lastPunchAtMillis = System.currentTimeMillis()
@@ -464,6 +481,9 @@ class P2pClient(
     }
 
     fun stats(): P2pSessionStats? = engine?.stats()?.firstOrNull()
+
+    /** Health of the relay this session uses, or null before the engine starts. */
+    fun relayHealth(): RelayHealth? = engine?.relayHealth()
 
     /**
      * Tells the host over ntfy (same topic/key as the join request) that this guest could not
@@ -499,9 +519,9 @@ class P2pClient(
     }
 
     @Volatile
-    private var voiceBridge: GuestVoiceBridge? = null
+    private var voiceBridges: List<GuestVoiceBridge> = emptyList()
 
-    fun close() {
+    override fun close() {
         if (!closed.compareAndSet(false, true)) return
         connectFuture?.complete(false)
         try {
@@ -513,8 +533,12 @@ class P2pClient(
         acceptThread = null
         relayClient?.let { runCatching { it.close() } }
         relayClient = null
-        voiceBridge?.close()
-        voiceBridge = null
+        voiceBridges.forEach { it.close() }
+        VoiceStatus.guestBridges = emptyList()
+        VoiceStatus.guestFailed = emptyList()
+        VoiceStatus.connectedAsGuest = false
+        VoiceStatus.guestNoticePending = false
+        voiceBridges = emptyList()
         engine?.close()
         engine = null
         signalPath?.let { deleteSignalQuietly(it) }

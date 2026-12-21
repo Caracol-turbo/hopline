@@ -107,6 +107,10 @@
   "hopline.status.label.relay": "Relay de respaldo",
   "hopline.status.label.nat": "NAT",
   "hopline.status.label.router": "Router",
+  "hopline.status.label.voice": "Voz",
+  "hopline.status.voice.none": "ningún mod de voz instalado",
+  "hopline.voice.guest_notice": "[Hopline] Voz: %s",
+  "hopline.status.voice.list": "%s",
   "hopline.status.label.last_request": "Última petición",
   "hopline.status.label.last_punch": "Última perforación",
   "hopline.status.none": "Ninguna",
@@ -134,5 +138,10 @@
   "hopline.status.p2p.via": " (vía %s)",
   "hopline.status.p2p.result_connected": "conectada",
   "hopline.status.p2p.result_failed": "fallida",
-  "hopline.status.p2p.result_no_answer": "sin respuesta"
+  "hopline.status.p2p.result_no_answer": "sin respuesta",
+  "hopline.join.via": "Conectando a través de %s…",
+  "hopline.hint.dont_show": "[No volver a mostrar]",
+  "hopline.hint.dont_show_button": "No volver a mostrar",
+  "hopline.hint.off": "Hopline ya no mostrará los consejos de %s.",
+  "hopline.hint.slow_players": "Por relay lento: %s"
 }

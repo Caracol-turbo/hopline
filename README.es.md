@@ -1,6 +1,6 @@
 [English](README.md)
 
-<p align="center"><img src="src/main/resources/assets/hopline/icon.png" width="96" alt="Logo de Hopline"></p>
+<p align="center"><img src="docs/banner@2x.png" width="720" alt="Hopline"></p>
 
 # Hopline
 
@@ -23,7 +23,7 @@ Hopline los prueba automáticamente, del más rápido al más lento:
 | # | Método | Cómo conecta |
 |---|---|---|
 | 1 | **Misma red (LAN)** | Conexión directa cuando el anfitrión y el amigo están en la misma red local. |
-| 2 | **Redirección de puertos del router (UPnP)** | Abre un puerto en el router del anfitrión; también abre el puerto UDP de Simple Voice Chat. |
+| 2 | **Redirección de puertos del router (UPnP)** | Abre un puerto en el router del anfitrión; también abre los puertos UDP del chat de voz (Simple Voice Chat, Plasmo Voice). |
 | 3 | **Peer-to-peer directo** | UDP hole punching (STUN) con transporte fiable KCP y SecureChannel cifrado de extremo a extremo. |
 | 4 | **Relay cifrado como alternativa** | Relés compatibles con iroh, que se usan cuando no se abre ninguna ruta directa. |
 
@@ -37,7 +37,8 @@ El relay de Europa lo dona [Jesús Rodríguez (@Jelosus2)](https://github.com/Je
 
 ## Características
 
-- **Simple Voice Chat** funciona sobre el enlace P2P (experimental; el soporte completo de Simple Voice Chat y Plasmo Voice en todas las rutas llegará en la 1.1).
+- **Chat de voz**: Simple Voice Chat y Plasmo Voice funcionan en todas las rutas (LAN, Tailscale, UPnP, P2P directo y relay; Steam con el complemento Hopline Steam). La verificación dentro del juego en cada ruta está en curso durante las compilaciones de desarrollo de la 1.1.0.
+- **Rutas adicionales**: otros mods pueden añadir formas de conectar (Transport API); la primera: Hopline Steam.
 - **Estado en la lista de servidores**: las invitaciones guardadas muestran si el anfitrión está en línea, con el ping real.
 - **`/ping` en directo**: los comandos `/ping`, `/ping <jugador>` y `/ping all` miden el tiempo de ida y vuelta real.
 - **Avisos de conflictos entre mods**: avisa de mods que entran en conflicto con alojar en LAN (por ejemplo, otros mods de LAN o de túneles).

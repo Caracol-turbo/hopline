@@ -1,6 +1,6 @@
 [Español](README.es.md)
 
-<p align="center"><img src="src/main/resources/assets/hopline/icon.png" width="96" alt="Hopline logo"></p>
+<p align="center"><img src="docs/banner@2x.png" width="720" alt="Hopline"></p>
 
 # Hopline
 
@@ -23,7 +23,7 @@ Hopline tries these automatically, fastest first:
 | # | Method | How it connects |
 |---|---|---|
 | 1 | **Same network (LAN)** | Direct connection when host and friend are on the same local network. |
-| 2 | **Router port mapping (UPnP)** | Opens a port on the host's router; also opens the Simple Voice Chat UDP port. |
+| 2 | **Router port mapping (UPnP)** | Opens a port on the host's router; also opens the voice chat UDP ports (Simple Voice Chat, Plasmo Voice). |
 | 3 | **Direct peer-to-peer** | UDP hole punching (STUN) with KCP reliable transport and an end-to-end encrypted SecureChannel. |
 | 4 | **Encrypted relay fallback** | Relays compatible with iroh, used when no direct path opens. |
 
@@ -37,7 +37,8 @@ The Europe relay is donated by [Jesús Rodríguez (@Jelosus2)](https://github.co
 
 ## Features
 
-- **Simple Voice Chat** works over the P2P link (experimental; full Simple Voice Chat and Plasmo Voice support on every route is planned for 1.1).
+- **Voice chat**: Simple Voice Chat and Plasmo Voice work on every route (LAN, Tailscale, UPnP, direct P2P, relay; Steam with the Hopline Steam add-on). In-game verification on every route is in progress during the 1.1.0 dev builds.
+- **Add-on routes**: other mods can add ways to connect (Transport API); first one: Hopline Steam.
 - **Server list status**: saved invites show whether the host is online, with the real ping.
 - **Live `/ping`**: the `/ping`, `/ping <player>` and `/ping all` commands measure real round-trip time.
 - **Mod conflict warnings**: warns about mods that conflict with LAN hosting (for example, other LAN or tunnel mods).

@@ -23,6 +23,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+/** See [P2pEngine.relayHealth]. */
+data class RelayHealth(val ownRelay: Boolean, val rateLimited: Boolean, val throttledForMs: Long)
+
 data class P2pSessionStats(
     val sessionId: Int,
     val peerName: String,
@@ -158,6 +161,8 @@ internal class P2pEngine {
         relayPacing = RelayMap.pacingFor(relayUrl)
         relayBacklog = backlog
         relayRate = RelayRateControl({ System.currentTimeMillis() }, relayPacing.minFactor)
+        relayOwn = relayUrl != null && RelayMap.isOwnRelay(relayUrl)
+        relayThrottledSinceMs = 0L
         val label = relayUrl
             ?.takeIf { url -> runCatching { URI(url.trim()).host }.getOrNull() != null }
             ?.let { RelayMap.regionOf(it) }
@@ -179,6 +184,29 @@ internal class P2pEngine {
     private var relayRate = RelayRateControl({ System.currentTimeMillis() }, RelayMap.N0_PACING.minFactor)
     private val relayLimited = AtomicBoolean(false)
 
+    /** The attached relay is one of ours (not n0's public relays). */
+    @Volatile
+    private var relayOwn = false
+
+    /** Since when the relay pacer runs below full rate, or 0. */
+    @Volatile
+    private var relayThrottledSinceMs = 0L
+
+    /** Health of the attached relay, for the slow-relay advice ([dev.hopline.join.SlowRelay]). */
+    fun relayHealth(): RelayHealth {
+        val since = relayThrottledSinceMs
+        val throttledFor = if (since == 0L) 0L else (System.currentTimeMillis() - since).coerceAtLeast(0L)
+        return RelayHealth(relayOwn, relayLimited.get(), throttledFor)
+    }
+
+    private fun noteRelayFactor(factor: Double) {
+        if (factor < 1.0) {
+            if (relayThrottledSinceMs == 0L) relayThrottledSinceMs = System.currentTimeMillis()
+        } else {
+            relayThrottledSinceMs = 0L
+        }
+    }
+
     /** Hard-cap drops of bulk relay datagrams, for the once-per-10-s warning. */
     private var relayDroppedSinceWarn = 0
     private var relayDropWarnLogged = false
@@ -188,6 +216,7 @@ internal class P2pEngine {
     fun onRelayLimited(limited: Boolean) {
         relayRate.onLimited(limited)
         relayRateFactor = relayRate.factor()
+        noteRelayFactor(relayRateFactor)
         if (relayLimited.getAndSet(limited) != limited) {
             if (limited) {
                 val kbPerSec = (relayPacing.bytesPerSec * relayRateFactor / 1024.0).toInt()
@@ -390,23 +419,34 @@ internal class P2pEngine {
 
     // ---------------------------------------------------------------- unreliable datagrams (voice chat)
 
-    /** Receives datagrams the peer sent with [sendDatagram] (called on the engine thread). */
-    @Volatile
-    var datagramHandler: ((sessionId: Int, data: ByteArray) -> Unit)? = null
+    /** One handler per datagram channel (0 = Simple Voice Chat, 1 = Plasmo Voice); called on the engine thread. */
+    private val datagramHandlers = java.util.concurrent.atomic.AtomicReferenceArray<((sessionId: Int, data: ByteArray) -> Unit)?>(MAX_DATAGRAM_CHANNELS)
+
+    fun setDatagramHandler(channel: Int, handler: ((sessionId: Int, data: ByteArray) -> Unit)?) {
+        if (channel !in 0 until MAX_DATAGRAM_CHANNELS) return
+        datagramHandlers.set(channel, handler)
+    }
+
+    /** Receives datagrams the peer sent with [sendDatagram] on channel 0 (alias kept for older code). */
+    var datagramHandler: ((sessionId: Int, data: ByteArray) -> Unit)?
+        get() = datagramHandlers.get(0)
+        set(value) { datagramHandlers.set(0, value) }
 
     /**
      * Sends [data] once, unreliably and encrypted, over the session's current path (direct or relay).
      * Only for peers that announced support (a host with a voice port in its offer, or a guest that sent
      * one first): older versions would take it for a stream.
      */
-    fun sendDatagram(sessionId: Int, data: ByteArray) {
+    fun sendDatagram(sessionId: Int, data: ByteArray, channel: Int = 0) {
+        if (channel !in 0 until MAX_DATAGRAM_CHANNELS) return
         if (data.isEmpty() || data.size > MAX_DATAGRAM_PAYLOAD) return
         enqueueCommand {
             val session = sessions[sessionId] ?: return@enqueueCommand
             val chan = session.secureChannel ?: return@enqueueCommand
             val peer = session.peerAddress ?: return@enqueueCommand
             val plain = ByteArray(4 + data.size)
-            plain[0] = 0xFF.toByte(); plain[1] = 0xFF.toByte(); plain[2] = 0xFF.toByte(); plain[3] = 0xFF.toByte()
+            val conv = DATAGRAM_CONV - channel
+            for (i in 0 until 4) plain[i] = ((conv shr (8 * i)) and 0xFF).toByte()
             System.arraycopy(data, 0, plain, 4, data.size)
             sendUdp(session, chan.seal(plain), peer)
         }
@@ -692,8 +732,9 @@ internal class P2pEngine {
             session.pathKind = matchCandidateKind(session.candidates, sender)
         }
 
-        if (plain.size > 4 && readU32LE(plain, 0) == DATAGRAM_CONV) {
-            datagramHandler?.invoke(session.sessionId, plain.copyOfRange(4, plain.size))
+        val datagramConv = if (plain.size > 4) readU32LE(plain, 0) else -1L
+        if (datagramConv >= DATAGRAM_CONV - (MAX_DATAGRAM_CHANNELS - 1) && datagramConv <= DATAGRAM_CONV) {
+            datagramHandlers.get((DATAGRAM_CONV - datagramConv).toInt())?.invoke(session.sessionId, plain.copyOfRange(4, plain.size))
             return
         }
         if (plain.size < Kcp.IKCP_OVERHEAD) return
@@ -1236,6 +1277,7 @@ internal class P2pEngine {
         relayRate.tick()
         val rateFactor = relayRate.factor()
         relayRateFactor = rateFactor
+        noteRelayFactor(rateFactor)
         if (session.relayQueue.isEmpty() && session.relayPriority.isEmpty()) return
         val elapsed = (nowNs - session.relayTokensAtNs).coerceAtLeast(0L)
         session.relayTokensAtNs = nowNs
@@ -1529,6 +1571,7 @@ internal class P2pEngine {
 
         /** Conversation id reserved for unreliable datagrams; streams never reach it. */
         private const val DATAGRAM_CONV = 0xFFFFFFFFL
+        private const val MAX_DATAGRAM_CHANNELS = 8
         const val MAX_DATAGRAM_PAYLOAD = 1200
 
         private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L

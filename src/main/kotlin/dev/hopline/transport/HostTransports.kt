@@ -17,7 +17,7 @@ class HostTransports(
     private var tailscaleTransports: List<Transport> = emptyList()
     private var upnpTransport: Transport? = null
     private var upnpMapping: UpnpMapping? = null
-    private var voiceMapping: UpnpMapping? = null
+    private var voiceMappings: List<UpnpMapping> = emptyList()
     private var stopped = false
     private var started = false
     private var lastPublished: List<Transport>? = null
@@ -38,6 +38,7 @@ class HostTransports(
             initial = buildSortedSnapshotLocked()
             lastPublished = initial
         }
+        if (dev.hopline.p2p.VoiceStatus.hosting.isEmpty()) dev.hopline.p2p.VoiceStatus.hosting = dev.hopline.p2p.VoiceMods.hostEndpoints(port)
         onChange(initial)
 
         Thread({
@@ -58,8 +59,10 @@ class HostTransports(
             stopped = true
             mappingToUnmap = upnpMapping
             upnpMapping = null
-            voiceMapping?.let { v -> Thread({ safeUnmap(v) }, "Hopline-UPnP-Unmap").apply { isDaemon = true }.start() }
-            voiceMapping = null
+            dev.hopline.p2p.VoiceStatus.hosting = emptyList()
+            dev.hopline.p2p.VoiceStatus.hostAddOnBridges.clear()
+            voiceMappings.forEach { v -> Thread({ safeUnmap(v) }, "Hopline-UPnP-Unmap").apply { isDaemon = true }.start() }
+            voiceMappings = emptyList()
             upnpTransport = null
         }
         if (mappingToUnmap != null) {
@@ -128,22 +131,24 @@ class HostTransports(
      */
     private fun mapVoicePort(gateway: UpnpGateway) {
         // Usually the same number as the game's TCP port, but UDP needs its own mapping.
-        val voicePort = dev.hopline.p2p.VoiceChat.hostPort(port) ?: return
-        val mapping = try {
-            UpnpClient.map(gateway, voicePort, "Hopline voice $voicePort", protocol = "UDP")
-        } catch (e: Exception) {
-            Hopline.LOG.warn("UPnP voice chat port {} not mapped: {}", voicePort, e.message)
-            null
-        } ?: return
-        if (mapping.externalPort != voicePort) {
-            Hopline.LOG.warn("UPnP voice chat port {} is taken on the router", voicePort)
-            safeUnmap(mapping)
-            return
+        for (endpoint in dev.hopline.p2p.VoiceMods.hostEndpoints(port)) {
+            val voicePort = endpoint.port
+            val mapping = try {
+                UpnpClient.map(gateway, voicePort, "Hopline voice $voicePort", protocol = "UDP")
+            } catch (e: Exception) {
+                Hopline.LOG.warn("UPnP voice chat port {} not mapped: {}", voicePort, e.message)
+                null
+            } ?: continue
+            if (mapping.externalPort != voicePort) {
+                Hopline.LOG.warn("UPnP voice chat port {} is taken on the router", voicePort)
+                safeUnmap(mapping)
+                continue
+            }
+            val keep = synchronized(stateLock) {
+                if (stopped) false else { voiceMappings = voiceMappings + mapping; true }
+            }
+            if (!keep) safeUnmap(mapping) else Hopline.LOG.info("UPnP mapped voice chat UDP port {}", voicePort)
         }
-        val keep = synchronized(stateLock) {
-            if (stopped) false else { voiceMapping = mapping; true }
-        }
-        if (!keep) safeUnmap(mapping) else Hopline.LOG.info("UPnP mapped voice chat UDP port {}", voicePort)
     }
 
     private fun isStopped(): Boolean = synchronized(stateLock) { stopped }
