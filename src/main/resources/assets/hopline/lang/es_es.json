@@ -39,6 +39,7 @@
   "hopline.auth.checking": "Comprobando…",
   "hopline.auth.required": "Este mundo pide contraseña de jugador. Instala el mod que usa el anfitrión (Hopline o uno basado en él) para entrar.",
   "hopline.auth.failed": "Contraseña incorrecta. Si la olvidaste, pide al anfitrión que la restablezca.",
+  "hopline.auth.timeout": "No has puesto la contraseña de jugador de este mundo a tiempo. Vuelve a entrar para ponerla.",
   "hopline.skin.usage": "Uso: /skin <nombre premium> · /skin url <url> [slim|classic] · /skin reset · /skin set <jugador> <nombre> (admins)",
   "hopline.skin.set": "Skin de %s cambiada",
   "hopline.skin.reset": "Skin restablecida",

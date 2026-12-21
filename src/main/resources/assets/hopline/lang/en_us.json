@@ -39,6 +39,7 @@
   "hopline.auth.checking": "Checking…",
   "hopline.auth.required": "This world requires a player password. Install the mod the host uses (Hopline or a mod built on it) to join.",
   "hopline.auth.failed": "Wrong password. If you forgot it, ask the host to reset it.",
+  "hopline.auth.timeout": "You didn't enter this world's player password in time. Join again to enter it.",
   "hopline.skin.usage": "Usage: /skin <premium name> · /skin url <url> [slim|classic] · /skin reset · /skin set <player> <name> (admins)",
   "hopline.skin.set": "%s's skin changed",
   "hopline.skin.reset": "Skin reset",
