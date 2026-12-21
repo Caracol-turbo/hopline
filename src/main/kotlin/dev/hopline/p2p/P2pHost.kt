@@ -445,6 +445,9 @@ class P2pHost(
 
     fun stats(): List<P2pSessionStats> = engine?.stats() ?: emptyList()
 
+    /** Health of the host's relay, or null while not hosting. */
+    fun relayHealth(): RelayHealth? = engine?.relayHealth()
+
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         // Keep the relay and the engine open until the guests' last packets (the "Server closed"

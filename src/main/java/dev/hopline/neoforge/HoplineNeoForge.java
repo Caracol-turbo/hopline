@@ -42,6 +42,10 @@ public class HoplineNeoForge {
                     HoplineClient.openNextTick(() -> HoplineSettings.open(null));
                     return 1;
                 }))
+                .then(Commands.literal("hint").then(Commands.literal("off").then(Commands.argument("type", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(ctx -> {
+                    dev.hopline.client.RouteHints.turnOff(Minecraft.getInstance(), com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "type"));
+                    return 1;
+                }))))
         );
     }
 }

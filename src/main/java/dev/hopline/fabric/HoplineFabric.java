@@ -32,6 +32,10 @@ public class HoplineFabric implements ClientModInitializer {
                         HoplineClient.openNextTick(() -> HoplineSettings.open(null));
                         return 1;
                     }))
+                    .then(ClientCommandManager.literal("hint").then(ClientCommandManager.literal("off").then(ClientCommandManager.argument("type", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(ctx -> {
+                        dev.hopline.client.RouteHints.turnOff(Minecraft.getInstance(), com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "type"));
+                        return 1;
+                    }))))
             )
         );
         net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {

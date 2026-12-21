@@ -8,6 +8,9 @@ import dev.hopline.client.status.StatusSectionProvider
 import dev.hopline.client.status.StatusSections
 import dev.hopline.host.HoplineHost
 import dev.hopline.invite.HopInviteCodec
+import dev.hopline.api.transport.HoplineTransports
+import dev.hopline.api.transport.TransportStatus
+import dev.hopline.client.RouteHints
 import dev.hopline.p2p.P2pDiagnostics
 import dev.hopline.p2p.relay.RelayMap
 import net.minecraft.locale.Language
@@ -98,17 +101,34 @@ internal object BuiltinStatusSections {
             }
             stateItem(cols, "hopline.invite.upnp", upnpState)
             stateItem(cols, "hopline.invite.p2p", p2pState)
+            for (transport in HoplineTransports.all()) {
+                val status = runCatching { transport.status() }.getOrNull()
+                val state = when {
+                    session != null && session.isHostedBy(transport) -> READY
+                    status?.state == TransportStatus.State.UNAVAILABLE -> NONE
+                    session != null && (!session.providersFinished || status?.state == TransportStatus.State.STARTING) -> WAIT
+                    else -> NONE
+                }
+                val detail = if (state == NONE) status?.detail?.let { RouteHints.component(it).string } else null
+                if (detail != null) {
+                    cols.item(Component.literal(transport.displayName), detail, HoplineScreen.MUTED)
+                } else {
+                    stateItem(cols, Component.literal(transport.displayName), state)
+                }
+            }
             cols.wrappedLine(Component.translatable("hopline.invite.how").string, HoplineScreen.MUTED)
             cols.wrappedLine(Component.translatable("hopline.invite.online").string, HoplineScreen.MUTED)
         }
 
-        private fun stateItem(cols: InfoColumns, key: String, state: Int) {
+        private fun stateItem(cols: InfoColumns, key: String, state: Int) = stateItem(cols, Component.translatable(key), state)
+
+        private fun stateItem(cols: InfoColumns, label: Component, state: Int) {
             val (stateKey, color) = when (state) {
                 READY -> "hopline.invite.ready" to HoplineScreen.GOOD
                 WAIT -> "hopline.invite.waiting" to HoplineScreen.AMBER
                 else -> "hopline.invite.unavailable" to HoplineScreen.MUTED
             }
-            cols.item(key, Component.translatable(stateKey).string, color)
+            cols.item(label, Component.translatable(stateKey).string, color)
         }
     }
 

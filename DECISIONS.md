@@ -143,3 +143,24 @@ cached release for that repo. Versions are compared numerically per part with `V
 version. Opt-out: `-Dhopline.updateCheck=false` or the setting (`UpdateChecker.setEnabled`,
 persisted as `"enabled": false`); when disabled no request is made. Only the request itself is
 sent (no game or player data, nothing else): GitHub sees the IP address and the User-Agent.
+
+## Transport API for add-on routes (user decision, 2026-12-20; ships in 1.1.0)
+
+The user: "Hacer una api en hopline para añadir conexiones y lanzar lo de steam como un añadido".
+Hopline 1.0.0 (and PermaLAN 1.3.0) ship with neither the API nor Steam. From 1.1.0, other mods add
+routes through `dev.hopline.api.transport` (version 1, additive only). The Steam route (app 480)
+lives in the separate "Hopline Steam" add-on repo; Hopline itself has no Steam code.
+
+- **No Minecraft classes in the API.** Fabric 1.20.1–1.21.11 run with intermediary names, so an
+  add-on that touched `Component` would need one build per version. Texts are `Text` (translation
+  key + plain args) that the add-on ships in its own lang files.
+- **Join order.** Add-on routes start with the P2P phase. A direct P2P path wins and cancels them; a
+  P2P session that only reached the host through a relay is kept as the fallback while the routes
+  get `joinBudgetMs` (default 25 s), so a cold route has time to connect.
+- **Slow-relay advice.** Hopline decides when a session is slow (`SlowRelay`: n0's public relay, or
+  an own relay rate-limited, throttled over 10 s, or above 400 ms on two samples in a row) and asks
+  each route `slowRelayAdvice`. It shows the first answer once per session: guest, a toast and a
+  chat line; host, a status-screen section listing the players on the slow relay and a chat line.
+  "Don't show again" is per route type (`/hopline hint off <type>`, `<gameDir>/hopline/settings.json`).
+- **Status.** Each route gets a line in the status screen's invite section (ready, waiting,
+  unavailable or its own `detail`), and its tunnel's `summary` goes to chat after joining.

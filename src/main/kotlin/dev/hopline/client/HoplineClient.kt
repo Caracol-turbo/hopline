@@ -100,6 +100,7 @@ object HoplineClient {
         UpdateChecker.register("hopline", "Hopline", "Gnevoo/hopline", "hopline")
         HostStatusSources.register(hostStatusSource)
         BuiltinStatusSections.register()
+        RouteHints.register()
     }
 
     private val nextTickActions = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
@@ -149,6 +150,12 @@ object HoplineClient {
         val inWorld = mc.level != null
         if (inWorld) lastJoinWasInvite = false
         ActiveTunnel.tick(inWorld)
+        when (val joined = ActiveTunnel.takeJustJoined()) {
+            is dev.hopline.api.transport.RouteTunnel -> announceRoute(mc, joined)
+            is dev.hopline.p2p.P2pClient -> RouteHints.watchGuest(mc, joined, dev.hopline.join.TransportConnector.lastJoinOfferedTypes)
+            else -> Unit
+        }
+        RouteHints.tickHost(mc)
         // Stop sharing when the shared world is closed, but only once the integrated server has
         // finished stopping: stopServer() disconnects the guests (PlayerList.removeAll), and the
         // tunnel must stay open long enough to flush those last packets to them.
@@ -283,5 +290,20 @@ object HoplineClient {
         } catch (e: Exception) {
             null
         }
+    }
+    /** Tells a guest who joined through an add-on route how it is connected (the route's summary, once it settles). */
+    private fun announceRoute(mc: Minecraft, tunnel: dev.hopline.api.transport.RouteTunnel) {
+        Thread({
+            try {
+                Thread.sleep(3_000)
+            } catch (_: InterruptedException) {
+                return@Thread
+            }
+            val text = runCatching { tunnel.summary() }.getOrNull() ?: return@Thread
+            mc.execute {
+                if (mc.level == null) return@execute
+                mc.chatMessage(RouteHints.component(text))
+            }
+        }, "Hopline-Route-Summary").apply { isDaemon = true }.start()
     }
 }
