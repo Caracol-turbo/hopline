@@ -28,7 +28,7 @@ Stable API for add-on routes (another way to reach a host, e.g. an add-on mod). 
 - `dev.hopline.api.transport.Text` — a translation key with plain-text arguments (`key`, `args`).
 - `dev.hopline.api.transport.SlowRelayContext` — passed to `slowRelayAdvice` when a session runs over a slow relay (`side`: `HOST`, `GUEST`; `peerOffered`; `slowPlayers`).
 - `dev.hopline.api.transport.RouteAdvice` — what Hopline shows for a slow relay (`title`, `body`, `logOnly`); once per session, with "Don't show again" per route type (`/hopline hint off <type>`).
-- `dev.hopline.api.transport.HoplineVoice` — voice chat integration for add-on routes (`hostEndpoints(gamePort): List<VoiceEndpoint>` on the host, `installedLocally(mod)` and `reportGuestBridge(mod, port, active)` on the guest). Additive to API v1.
+- `dev.hopline.api.transport.HoplineVoice` — voice chat integration for add-on routes (`hostEndpoints(gamePort): List<VoiceEndpoint>` and `reportHostBridge(mod, routeType, active)` on the host, `installedLocally(mod)` and `reportGuestBridge(mod, port, active)` on the guest). Additive to API v1.
 - `dev.hopline.api.transport.VoiceEndpoint` — a voice mod endpoint on the host (`mod`: `"svc"` or `"plasmo"`, `port`). Additive to API v1.
 
 ## dev.hopline.client

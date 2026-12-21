@@ -60,6 +60,7 @@ class HostTransports(
             mappingToUnmap = upnpMapping
             upnpMapping = null
             dev.hopline.p2p.VoiceStatus.hosting = emptyList()
+            dev.hopline.p2p.VoiceStatus.hostAddOnBridges.clear()
             voiceMappings.forEach { v -> Thread({ safeUnmap(v) }, "Hopline-UPnP-Unmap").apply { isDaemon = true }.start() }
             voiceMappings = emptyList()
             upnpTransport = null

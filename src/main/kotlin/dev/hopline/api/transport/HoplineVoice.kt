@@ -22,6 +22,17 @@ object HoplineVoice {
     @JvmStatic
     fun installedLocally(mod: String): Boolean = VoiceMod.byId(mod)?.let { VoiceMods.installed(it) } ?: false
 
+    /**
+     * Host: report that one guest's voice for [mod] now runs (or stopped running) through your route [routeType]
+     * (your [HoplineTransport.type]); the host's Voice row then shows e.g. "Simple Voice Chat (UDP 24454, 1 via Steam)".
+     * Call once with active = true when the guest's voice bridge opens and once with false when it closes.
+     */
+    @JvmStatic
+    fun reportHostBridge(mod: String, routeType: String, active: Boolean) {
+        val m = VoiceMod.byId(mod) ?: return
+        VoiceStatus.reportHostBridge(m, routeType, active)
+    }
+
     /** Guest: report a voice bridge the add-on started/stopped, so the status screen shows it. */
     @JvmStatic
     fun reportGuestBridge(mod: String, port: Int, active: Boolean) {

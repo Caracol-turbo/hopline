@@ -22,6 +22,7 @@ class VoiceModsTest {
         VoiceStatus.connectedAsGuest = false
         VoiceStatus.guestFailed = emptyList()
         VoiceStatus.guestNoticePending = false
+        VoiceStatus.hostAddOnBridges.clear()
     }
 
     @Test
@@ -128,5 +129,17 @@ class VoiceModsTest {
         VoiceStatus.guestNoticePending = true
         assertEquals(null, VoiceStatus.takeGuestNotice { false })
         assertEquals(false, VoiceStatus.guestNoticePending)
+    }
+
+    @Test
+    fun `host row counts guests whose voice runs through an add-on route`() {
+        VoiceStatus.hosting = listOf(VoiceEndpointInternal(VoiceMod.SVC, 24454))
+        VoiceStatus.reportHostBridge(VoiceMod.SVC, "steam-test", true)
+        VoiceStatus.reportHostBridge(VoiceMod.SVC, "steam-test", true)
+        assertEquals(listOf("Simple Voice Chat (UDP 24454, 2 via steam-test)"), VoiceStatus.line { true }!!.args)
+        VoiceStatus.reportHostBridge(VoiceMod.SVC, "steam-test", false)
+        VoiceStatus.reportHostBridge(VoiceMod.SVC, "steam-test", false)
+        VoiceStatus.reportHostBridge(VoiceMod.SVC, "steam-test", false)
+        assertEquals(listOf("Simple Voice Chat (UDP 24454)"), VoiceStatus.line { true }!!.args)
     }
 }
